@@ -1,0 +1,96 @@
+# BaboonBeat — Plan
+
+Mission: a fast, walk-first podcast/audiobook/music player for lee's long walks.
+TWiT network for tech news (Leo Laporte), sci-fi audiobooks from free legal
+sources (Escape Pod, LibriVox, Internet Archive), music collection TBD.
+
+## Guiding principles
+
+1. **Walk-first UX** — every feature judged by "can I use this one-handed,
+   outdoors, without reading the screen?"
+2. **Snappy** — cold start < 1s, no spinners where a cache can serve, dark OLED theme.
+3. **Single user** — no accounts, no sync server, no DI ceremony. Singletons are fine.
+4. **Free & legal sources only** for audiobooks (LibriVox, Internet Archive, Escape Artists).
+
+## Phase 0 — Foundation ✅ (2026-10-03)
+
+- [x] Gradle project: Kotlin 2.1.21, AGP 8.7.3, Compose BOM 2024.12.01
+- [x] Room DB: `shows` (per-show speed/skipIntro/skipSilence) + `episodes` (progress, finished, localPath)
+- [x] Hand-rolled RSS parser (RSS 2.0 + iTunes ns) — verified live against TWiT & Escape Pod
+- [x] Media3 ExoPlayer in foreground `PlaybackService`, MediaSession (lockscreen/BT controls)
+- [x] `PlayerHolder` singleton + StateFlow UI state; per-show prefs via MediaItem extras
+- [x] Compose UI: 3 tabs (Podcasts/Audiobooks/Music), show → episode list, Now Playing, mini-player
+- [x] Pre-seeded: TWiT, Security Now (90s intro skip @1.3x), MacBreak Weekly, Windows Weekly,
+      This Week in Google (all ~1.4-1.5x + skip-silence), Escape Pod
+- [x] Progress auto-save every 1s while playing; auto-mark-finished on natural end
+- [x] APK builds clean (21MB); **installed + launched in Waydroid**
+
+## Phase 1 — Waydroid dev loop (in progress)
+
+- [x] Waydroid 1.6.2 installed (official repo; not in Ubuntu 26.04 repos), LineageOS 20 x86_64 image
+- [x] Container + session running; `waydroid app install` works
+- [x] Full smoke test in Waydroid: launch → feeds load → tap episode → audio plays →
+      progress bar moves → reopen resumes position (verified via dumpsys media_session:
+      state=3 playing, 1.5x preset applied, resume at ~117s after force-stop)
+- [x] Document the exact adb/waydroid command set in AGENTS.md + verify it end-to-end
+- [x] Verify streaming audio actually plays in Waydroid (ExoPlayer software decoders OK)
+- [x] **Bug found by smoke test #1**: first-ever play silently no-op'd — `play()` read
+      `player ?: return` before the service existed, and only the service creates the
+      player. Fixed: `pendingPlay` queue, drained by `attach()`.
+- [x] **Bug found by smoke test #2**: `ForegroundServiceDidNotStartInTimeException` —
+      Media3 only posts its notification after media prepares, too late for
+      startForegroundService's deadline. Fixed: immediate `startForeground()` stub in
+      `PlaybackService.onCreate`; Media3 replaces it with the real media notification.
+
+## Phase 2 — Downloads (next feature)
+
+- [ ] Per-episode download button → DownloadManager or WorkManager+OkHttp into app files dir
+- [ ] `Episode.localPath` already in schema — player already prefers it (`ep.localPath ?: ep.audioUrl`)
+- [ ] Auto-download new episodes on Wi-Fi for shows with flag `autoDownload` (needs
+      schema v2 + Room migration, or `@ColumnInfo defaultValue` + fallbackToDestructive)
+- [ ] Downloaded badge on episode rows; delete-when-finished option
+
+## Phase 3 — Audiobooks
+- [x] Local-folder import: folder of mp3s = ONE show, chapters as episodes (ascending order) — works for audiobooks AND music albums
+- [x] Dev loop: adb push to /sdcard/Music/{audio-books,albums} + pm grant READ_MEDIA_AUDIO (no root)
+- [x] SAF folder picker (folder icon on Audiobooks/Music tabs) for on-device import
+- [ ] Internet Archive advanced-search browser (e.g. sci-fi audiobook collections) (local import done 2026-10-03)
+- [x] Local folder import: one folder = one book (Show, kind=AUDIOBOOK), one mp3 = one chapter
+      (Episode, localPath). Two paths: SAF folder picker (folder icon on Audiobooks tab) +
+      auto-scan of app-private `files/audiobooks/` (dev loop: adb push, no permissions).
+      Chapters ordered ASC via `observeByShowAsc`; publishedAt carries the chapter INDEX
+      (UI hides dates < year-2000). Deterministic `local://<book>/<file>` ids keep progress
+      across rescans; show INSERT IGNORE never clobbers per-book prefs.
+
+- [ ] LibriVox API browser (JSON API, public domain sci-fi)
+- [ ] Internet Archive advanced-search browser (e.g. sci-fi audiobook collections)
+- [ ] OPDS catalog support (generic; feeds added via "+" already work)
+- [ ] Chapter navigation: MP3 ID3v2 chapters + Podlove simple chapters; chapter jump UI in Now Playing
+- [ ] Bookmark support (custom named positions inside long books)
+
+## Phase 4 — Music
+- [ ] Reuse the LocalAudiobooks importer shape: one folder = one album (one item), tracks in
+      order. Same Show/Episode model, kind=MUSIC — user confirmed albums should group like books.
+
+- [ ] Local files via MediaStore (Music tab): albums/artists/genres browse, enqueue into walking mix
+- [ ] Optional: user drops files into a folder, app mirrors as a "show" of kind MUSIC
+
+## Phase 5 — Walking Mix & walk polish
+
+- [ ] Smart queue: newest unplayed podcasts → current audiobook chapter → music, auto-advance
+- [ ] Voice boost / loudness normalization toggle (LoudnessEnhancer or per-item gain)
+- [ ] Shake-to-skip + volume-key skip (configurable) for pocket/glove use
+- [ ] "Stop at end of chapter/episode" timer
+- [ ] Playback stats (km-walked-equivalent? hours this week)
+
+## Phase 6 — Release polish
+
+- [ ] Proper adaptive launcher icon (current: simple vector placeholder)
+- [ ] R8 minify + release build, signed with lee's keystore
+- [ ] Physical-phone smoke test (Motorola edge 30 via adb)
+
+## Open questions for lee
+
+- Music source: local files only, or also a self-hosted server (Navidrome/Subsonic API)?
+- Downloads storage cap? (podcasts ~60MB/episode at TWiT's 3h length)
+- Chapter format priority: MP3 ID3 chapters vs Podlove?

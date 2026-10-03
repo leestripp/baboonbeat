@@ -1,0 +1,79 @@
+package com.baboonbeat.app.ui
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Book
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.baboonbeat.app.data.KIND_AUDIOBOOK
+import com.baboonbeat.app.data.KIND_MUSIC
+import com.baboonbeat.app.data.KIND_PODCAST
+import com.baboonbeat.app.player.PlayerHolder
+
+private data class Tab(val route: String, val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
+
+private val tabs = listOf(
+    Tab("podcasts", "Podcasts", Icons.Filled.Headphones),
+    Tab("audiobooks", "Audiobooks", Icons.Filled.Book),
+    Tab("music", "Music", Icons.Filled.MusicNote),
+)
+
+@Composable
+fun AppRoot(vm: LibraryViewModel) {
+    val nav = rememberNavController()
+    val playerState by PlayerHolder.state.collectWithLifecycle()
+    val backStackEntry by nav.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
+
+    Scaffold(
+        bottomBar = {
+            Column {
+                if (playerState.mediaId != null && currentRoute != "player") {
+                    MiniPlayer(playerState) { nav.navigate("player") }
+                }
+                NavigationBar {
+                    tabs.forEach { tab ->
+                        NavigationBarItem(
+                            selected = currentRoute == tab.route,
+                            onClick = {
+                                nav.navigate(tab.route) {
+                                    popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            },
+                            icon = { Icon(tab.icon, contentDescription = tab.label) },
+                            label = { Text(tab.label) },
+                        )
+                    }
+                }
+            }
+        }
+    ) { padding ->
+        NavHost(nav, startDestination = "podcasts", modifier = Modifier.padding(padding)) {
+            composable("podcasts") { LibraryScreen(KIND_PODCAST, vm) { nav.navigate("show/${android.net.Uri.encode(it)}") } }
+            composable("audiobooks") { LibraryScreen(KIND_AUDIOBOOK, vm) { nav.navigate("show/${android.net.Uri.encode(it)}") } }
+            composable("music") { LibraryScreen(KIND_MUSIC, vm) { nav.navigate("show/${android.net.Uri.encode(it)}") } }
+            composable("show/{showId}") { entry ->
+                val showId = entry.arguments?.getString("showId") ?: return@composable
+                EpisodeScreen(showId, vm, onBack = { nav.popBackStack() })
+            }
+            composable("player") { NowPlayingScreen(onBack = { nav.popBackStack() }) }
+        }
+    }
+}
+

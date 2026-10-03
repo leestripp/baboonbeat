@@ -1,0 +1,163 @@
+package com.baboonbeat.app.ui
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.baboonbeat.app.data.KIND_AUDIOBOOK
+import com.baboonbeat.app.data.KIND_MUSIC
+import com.baboonbeat.app.data.KIND_PODCAST
+import com.baboonbeat.app.data.LocalAudiobooks
+
+private fun kindTitle(kind: String) = when (kind) {
+    KIND_AUDIOBOOK -> "Audiobooks"
+    KIND_MUSIC -> "Music"
+    else -> "Podcasts"
+}
+
+@Composable
+fun LibraryScreen(kind: String, vm: LibraryViewModel, onOpenShow: (String) -> Unit) {
+    val shows by remember(kind) { vm.shows(kind) }.collectAsState(initial = emptyList())
+    var showAdd by remember { mutableStateOf(false) }
+    var scanning by remember { mutableStateOf(false) }
+
+    // Dev loop: pick up media pushed to files/audiobooks and files/music without any UI action.
+    LaunchedEffect(kind) {
+        if (kind == KIND_AUDIOBOOK || kind == KIND_MUSIC) {
+            scanning = true; vm.scanLocalMedia(kind) { scanning = false }
+        }
+    }
+    val folderPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri -> if (uri != null) vm.importAudiobookTree(uri) }
+
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        ) {
+            Text(
+                kindTitle(kind),
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+            )
+            if (kind == KIND_AUDIOBOOK || kind == KIND_MUSIC) {
+                IconButton(onClick = { folderPicker.launch(null) }) {
+                    Icon(Icons.Filled.FolderOpen, contentDescription = "Import media folder")
+                }
+            }
+            IconButton(onClick = { showAdd = true }) {
+                Icon(Icons.Filled.Add, contentDescription = "Add feed")
+            }
+        }
+
+        if (kind == KIND_AUDIOBOOK && scanning) {
+            Text(
+                "Scanning local audiobooks…",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        }
+
+        if (shows.isEmpty()) {
+            Text(
+                if (kind == KIND_PODCAST) "No feeds yet — tap + to add one."
+                else if (kind == KIND_AUDIOBOOK) "No audiobooks yet — tap the folder icon to import a folder of mp3s (each subfolder becomes one book), or + to add a LibriVox/Archive RSS feed."
+                else "No music yet — put albums in files/music/<album> (one folder per album) or tap the folder icon to import.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(16.dp),
+            )
+        }
+
+        LazyColumn {
+            items(shows, key = { it.feedUrl }) { show ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenShow(show.feedUrl) }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                ) {
+                    AsyncImage(
+                        model = show.imageUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(56.dp).clip(MaterialTheme.shapes.medium),
+                    )
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text(show.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            show.author ?: "",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAdd) AddFeedDialog(
+        kind = kind,
+        onDismiss = { showAdd = false },
+        onAdd = { url -> vm.addFeed(url, kind) { showAdd = false } },
+    )
+}
+
+@Composable
+private fun AddFeedDialog(kind: String, onDismiss: () -> Unit, onAdd: (String) -> Unit) {
+    var url by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add ${kindTitle(kind).lowercase()} feed") },
+        text = {
+            OutlinedTextField(
+                value = url,
+                onValueChange = { url = it },
+                label = { Text("RSS feed URL") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onAdd(url) }, enabled = url.isNotBlank()) { Text("Add") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
