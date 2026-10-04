@@ -28,7 +28,8 @@ A podcast, audiobook and music player for Android, tuned for long walks.
   Windows Weekly, This Week in Google — pre-seeded
 - Escape Pod — pre-seeded
 - Any RSS feed via "+" (audiobook feeds, other podcasts)
-- Music: tab is a placeholder — local-file support is next
+- Audiobooks & music from local files: folder of MP3s = one book/album
+  (SAF picker, or auto-scan of `/sdcard/Music/{audio-books,albums}`)
 
 ## Build
 

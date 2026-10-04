@@ -1,0 +1,79 @@
+# BaboonBeat
+
+<p>
+  <img src="icon-192.png" align="right" width="96" alt="BaboonBeat icon" />
+</p>
+
+A fast, walk-first **podcast, audiobook and music player for Android** — one app
+for the whole long-walk audio diet: TWiT for tech news, Escape Pod for sci-fi
+short stories, audiobooks and albums from local files.
+
+Single user, single dev, no accounts, no sync server, no bloat. Every feature
+is judged by "can I use this one-handed, outdoors, without reading the screen?"
+
+**Version 0.1.0** — early days, but it plays, remembers positions and survives
+the walk. See [Plan.md](Plan.md) for the roadmap.
+
+## Features
+
+- **Podcasts** — RSS 2.0 + iTunes feeds (hand-rolled parser, no feed library);
+  pre-seeded with the TWiT network and Escape Pod; add any feed via "+"
+- **Audiobooks & music** — a folder of MP3s is one book/album, chapters as
+  episodes in order; import via SAF folder picker or drop files in
+  `/sdcard/Music/audio-books|albums` (auto-scanned)
+- **Per-show playback presets** — variable speed (0.6x–3.0x), silence skipping
+  and intro-skip travel in the media item, applied instantly without touching
+  the database mid-playback
+- **Resume memory** — every episode/book remembers its exact position,
+  auto-marked finished on natural end; survives force-stops and reboots
+- **Real background playback** — Media3 ExoPlayer foreground service with
+  MediaSession: lockscreen controls, Bluetooth/headphone buttons, media
+  notification, auto-pause on unplug
+- **OLED dark theme**, 44dp+ tappable targets, 84dp Now Playing play button
+
+## Tech stack
+
+- Kotlin 2.1 + Jetpack Compose (no XML layouts)
+- Media3 ExoPlayer + MediaSession · Room + KSP · OkHttp · Coil
+- AGP 8.7.3, Gradle 8.10.2, compileSdk/targetSdk 35, minSdk 26
+- No DI framework, no feed-parsing library — deliberate, for a single-user app
+
+## Build & install
+
+```bash
+cd baboonbeat
+JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ./gradlew :app:assembleDebug
+# APK: baboonbeat/app/build/outputs/apk/debug/app-debug.apk
+```
+
+```bash
+ADB=~/Android/Sdk/platform-tools/adb
+$ADB install -r baboonbeat/app/build/outputs/apk/debug/app-debug.apk
+$ADB shell monkey -p com.baboonbeat.app -c android.intent.category.LAUNCHER 1
+```
+
+## Repo layout
+
+```
+BaboonBeat/
+├── README.md     ← this file
+├── Plan.md       ← roadmap and phase status
+├── AGENTS.md     ← dev-loop commands, architecture rules, gotchas (agent + human guide)
+├── icon-192.png  ← project avatar (from the launcher icon vector)
+├── baboonbeat/   ← the Android app (Gradle project)
+│   └── README.md ← app-level detail (stack, sources, features)
+└── media/        ← local test content (gitignored)
+```
+
+## Roadmap (next up)
+
+Offline downloads with auto-download on Wi-Fi → music via MediaStore →
+"Walking Mix" smart queue (podcasts → book chapter → music) → chapter support
+(MP3 ID3 / Podlove) → LibriVox / Internet Archive / OPDS browsers →
+release build on the Motorola edge 30.
+
+Full phase detail in [Plan.md](Plan.md).
+
+## License
+
+[MIT](LICENSE) — © 2026 Lee Stripp and daedalus.
