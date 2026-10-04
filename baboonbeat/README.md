@@ -13,8 +13,9 @@ A podcast, audiobook and music player for Android, tuned for long walks.
 
 ## Walk-first features
 
-- Variable speed (0.6x–3.0x) with **per-show presets** — TWiT ships at 1.5x,
-  Security Now at 1.3x with a 90-second intro skip
+- Variable speed (0.6x–3.0x) with **per-show presets** — each show remembers
+  its own speed, silence-skip and intro-skip settings (e.g. 1.5x with a
+  90-second intro skip)
 - **Silence skipping** per show (ExoPlayer skip-silence)
 - Resume memory: every episode remembers its exact position; finished episodes
   marked automatically on natural end
@@ -24,12 +25,10 @@ A podcast, audiobook and music player for Android, tuned for long walks.
 
 ## Sources
 
-- TWiT network (feeds.twit.tv): TWiT, Security Now, MacBreak Weekly,
-  Windows Weekly, This Week in Google — pre-seeded
-- Escape Pod — pre-seeded
-- Any RSS feed via "+" (audiobook feeds, other podcasts)
-- Audiobooks & music from local files: folder of MP3s = one book/album
-  (SAF picker, or auto-scan of `/sdcard/Music/{audio-books,albums}`)
+- Any RSS feed via "+" — podcasts and audiobook feeds alike
+- Audiobooks & music from local files: a folder of MP3s is one book/album,
+  chapters/tracks as episodes in order — import via the SAF folder picker or
+  drop files in `/sdcard/Music/{audio-books,albums}` (auto-scanned)
 
 ## Build
 

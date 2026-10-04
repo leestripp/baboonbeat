@@ -4,20 +4,21 @@
   <img src="icon-192.png" align="right" width="96" alt="BaboonBeat icon" />
 </p>
 
-A fast, walk-first **podcast, audiobook and music player for Android** — one app
-for the whole long-walk audio diet: TWiT for tech news, Escape Pod for sci-fi
-short stories, audiobooks and albums from local files.
+A fast, walk-first **podcast, audiobook and music player for Android**.
 
-Single user, single dev, no accounts, no sync server, no bloat. Every feature
-is judged by "can I use this one-handed, outdoors, without reading the screen?"
+One app for the whole long-walk audio diet: subscribe to any podcast by RSS
+feed, import audiobooks and albums from local files, and play everything with
+per-source presets (speed, silence skipping, intro skip) that remember
+themselves. No accounts, no sync server, no bloat — a single-user app built
+for one-handed, outdoors, eyes-off use.
 
 **Version 0.1.0** — early days, but it plays, remembers positions and survives
 the walk. See [Plan.md](Plan.md) for the roadmap.
 
 ## Features
 
-- **Podcasts** — RSS 2.0 + iTunes feeds (hand-rolled parser, no feed library);
-  pre-seeded with the TWiT network and Escape Pod; add any feed via "+"
+- **Podcasts** — subscribe to any RSS 2.0 + iTunes feed (hand-rolled parser,
+  no feed library) via the "+" button
 - **Audiobooks & music** — a folder of MP3s is one book/album, chapters as
   episodes in order; import via SAF folder picker or drop files in
   `/sdcard/Music/audio-books|albums` (auto-scanned)
