@@ -94,6 +94,15 @@ final smoke tests only.
   `MediaMetadata.extras` — never hit Room mid-playback to apply them.
 - `MediaItem.mediaId` == `Episode.id` (guid or audio-url fallback). That identity
   is how progress is saved/marked-finished; don't change it casually.
+- Podcast discovery = `DirectoryChain` over `PodcastDirectory` impls (data/PodcastDirectory.kt).
+  Implementations THROW on any failure (network, bad status, empty results) — that's the
+  signal the chain uses to fall through to the next directory. Never return partial/empty
+  lists silently from a directory. First non-empty result wins; don't merge across directories.
+- Apple chart→lookup gotcha (2026-10-04): the numeric store id is `id.attributes.im:id`;
+  `id.label` is a PAGE URL. One bad id in the batch 400s Apple's `lookup` with
+  "Invalid value(s) for key(s): [itunesId]". Filter digits-only before the batch call.
+- Apple search/chart endpoints occasionally 400 under burst — that's WHAT the gpodder
+  fallback is for; don't "fix" it by removing Apple from the chain.
 - RSS parsing is our own `RssParser` (XmlPullParser, no feed library). Handles
   RSS 2.0 + iTunes namespace (TWIT feeds use `itunes:duration` "H:MM:SS" and
   `itunes:image href`; Escape Pod is plain RSS with `type="audio/mpeg"` enclosures

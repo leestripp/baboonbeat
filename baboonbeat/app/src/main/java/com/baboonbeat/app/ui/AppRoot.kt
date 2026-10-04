@@ -65,9 +65,32 @@ fun AppRoot(vm: LibraryViewModel) {
         }
     ) { padding ->
         NavHost(nav, startDestination = "podcasts", modifier = Modifier.padding(padding)) {
-            composable("podcasts") { LibraryScreen(KIND_PODCAST, vm) { nav.navigate("show/${android.net.Uri.encode(it)}") } }
-            composable("audiobooks") { LibraryScreen(KIND_AUDIOBOOK, vm) { nav.navigate("show/${android.net.Uri.encode(it)}") } }
-            composable("music") { LibraryScreen(KIND_MUSIC, vm) { nav.navigate("show/${android.net.Uri.encode(it)}") } }
+            composable("podcasts") {
+                LibraryScreen(
+                    KIND_PODCAST, vm,
+                    onOpenShow = { nav.navigate("show/${android.net.Uri.encode(it)}") },
+                    onDiscover = { nav.navigate("discover") },
+                )
+            }
+            composable("discover") {
+                DiscoverScreen(
+                    vm,
+                    onBack = { nav.popBackStack() },
+                    onOpenShow = { nav.navigate("show/${android.net.Uri.encode(it)}") },
+                )
+            }
+            composable("audiobooks") {
+                LibraryScreen(
+                    KIND_AUDIOBOOK, vm,
+                    onOpenShow = { nav.navigate("show/${android.net.Uri.encode(it)}") },
+                )
+            }
+            composable("music") {
+                LibraryScreen(
+                    KIND_MUSIC, vm,
+                    onOpenShow = { nav.navigate("show/${android.net.Uri.encode(it)}") },
+                )
+            }
             composable("show/{showId}") { entry ->
                 val showId = entry.arguments?.getString("showId") ?: return@composable
                 EpisodeScreen(showId, vm, onBack = { nav.popBackStack() })

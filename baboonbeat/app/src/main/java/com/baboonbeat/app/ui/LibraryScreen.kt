@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,7 +49,12 @@ private fun kindTitle(kind: String) = when (kind) {
 }
 
 @Composable
-fun LibraryScreen(kind: String, vm: LibraryViewModel, onOpenShow: (String) -> Unit) {
+fun LibraryScreen(
+    kind: String,
+    vm: LibraryViewModel,
+    onOpenShow: (String) -> Unit,
+    onDiscover: (() -> Unit)? = null,
+) {
     val shows by remember(kind) { vm.shows(kind) }.collectAsState(initial = emptyList())
     var showAdd by remember { mutableStateOf(false) }
     var scanning by remember { mutableStateOf(false) }
@@ -79,6 +85,11 @@ fun LibraryScreen(kind: String, vm: LibraryViewModel, onOpenShow: (String) -> Un
                     Icon(Icons.Filled.FolderOpen, contentDescription = "Import media folder")
                 }
             }
+            if (kind == KIND_PODCAST && onDiscover != null) {
+                IconButton(onClick = onDiscover) {
+                    Icon(Icons.Filled.Search, contentDescription = "Discover podcasts")
+                }
+            }
             IconButton(onClick = { showAdd = true }) {
                 Icon(Icons.Filled.Add, contentDescription = "Add feed")
             }
@@ -95,7 +106,7 @@ fun LibraryScreen(kind: String, vm: LibraryViewModel, onOpenShow: (String) -> Un
 
         if (shows.isEmpty()) {
             Text(
-                if (kind == KIND_PODCAST) "No feeds yet — tap + to add one."
+                if (kind == KIND_PODCAST) "No feeds yet — tap the search icon to discover podcasts, or + to add a feed URL."
                 else if (kind == KIND_AUDIOBOOK) "No audiobooks yet — tap the folder icon to import a folder of mp3s (each subfolder becomes one book), or + to add a LibriVox/Archive RSS feed."
                 else "No music yet — put albums in files/music/<album> (one folder per album) or tap the folder icon to import.",
                 style = MaterialTheme.typography.bodyMedium,

@@ -42,6 +42,25 @@ sources (Escape Pod, LibriVox, Internet Archive), music collection TBD.
       startForegroundService's deadline. Fixed: immediate `startForeground()` stub in
       `PlaybackService.onCreate`; Media3 replaces it with the real media notification.
 
+## Phase 1.5 — Podcast discovery ✅ (2026-10-04)
+
+- [x] Directory abstraction: `PodcastDirectory` interface (search + popular), implementations
+      throw on ANY failure so the chain can fall through
+- [x] `DirectoryChain` fallback: tries Apple Podcasts → gpodder.net until one returns
+      non-empty results; first success wins (no cross-directory merge → no dupes)
+- [x] Apple Podcasts: `/search` (term/media/limit) + popular via chart RSS → batch
+      `lookup?id=a,b,c` (numeric store id is in `id.attributes.im:id`, NOT `id.label`
+      — one malformed id 400s the whole batch with "Invalid value(s) for key(s): [itunesId]")
+- [x] gpodder.net: `/search.json?q=` + `/toplist/N.json` (keyless, open directory)
+- [x] Discover screen (search icon on Podcasts tab): popular chart on entry, IME-search,
+      subscribe (+ → ✓, already-subscribed detected via normalized feed-url compare)
+- [x] Fallback is VISIBLE: status line shows "via X · Y: <error> — fell back"; total outage
+      shows every directory's failure reason
+- [x] Verified live: popular + search via Apple on the Motorola; gpodder fallback observed
+      on both devices when Apple 400'd (pre-fix)
+- [ ] Podcast Index directory (needs a registered API key+secret — not embeddable in a
+      public repo; add behind a user-entered key later if wanted)
+
 ## Phase 2 — Downloads (next feature)
 
 - [ ] Per-episode download button → DownloadManager or WorkManager+OkHttp into app files dir

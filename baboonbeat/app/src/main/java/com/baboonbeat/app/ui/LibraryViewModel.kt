@@ -9,8 +9,15 @@ import com.baboonbeat.app.data.Episode
 import com.baboonbeat.app.data.FeedRepository
 import com.baboonbeat.app.data.KIND_AUDIOBOOK
 import com.baboonbeat.app.data.KIND_MUSIC
+import com.baboonbeat.app.data.KIND_PODCAST
+import com.baboonbeat.app.data.AllDirectoriesDown
+import com.baboonbeat.app.data.DirectoryChain
+import com.baboonbeat.app.data.DirectoryEntry
 import com.baboonbeat.app.data.LocalAudiobooks
 import com.baboonbeat.app.data.Show
+import com.baboonbeat.app.data.defaultDirectoryChain
+import com.baboonbeat.app.data.dedupeByFeed
+import com.baboonbeat.app.data.normalizeFeedUrl
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
@@ -64,5 +71,50 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
 
     fun addFeed(url: String, kind: String, onDone: (Result<Unit>) -> Unit = {}) {
         viewModelScope.launch { onDone(repo.addFeed(url.trim(), kind)) }
+    }
+
+    // ---------- Podcast discovery (directory chain with fallback) ----------
+
+    private val directoryChain = defaultDirectoryChain()
+
+    data class DiscoverState(
+        val loading: Boolean = false,
+        val entries: List<DirectoryEntry> = emptyList(),
+        /** Which directory actually answered — surfaced in the UI so fallback is visible. */
+        val source: String? = null,
+        /** Directories tried and failed before the one that answered. */
+        val failures: List<String> = emptyList(),
+        /** True when EVERY directory failed — distinct from "no results". */
+        val exhausted: Boolean = false,
+    )
+
+    val discover = kotlinx.coroutines.flow.MutableStateFlow(DiscoverState())
+
+    fun discoverPopular() = discoverWith { it.popular(25) }
+
+    fun discoverSearch(query: String) {
+        val q = query.trim()
+        if (q.isBlank()) { discoverPopular(); return }
+        discoverWith { it.search(q) }
+    }
+
+    private fun discoverWith(call: suspend (DirectoryChain) -> DirectoryChain.Outcome) {
+        viewModelScope.launch {
+            discover.value = DiscoverState(loading = true)
+            try {
+                val outcome = call(directoryChain)
+                discover.value = DiscoverState(
+                    entries = outcome.entries.dedupeByFeed(),
+                    source = outcome.source.name,
+                    failures = outcome.failures,
+                )
+            } catch (e: AllDirectoriesDown) {
+                discover.value = DiscoverState(exhausted = true, failures = e.failures)
+            }
+        }
+    }
+
+    fun subscribe(entry: DirectoryEntry, onDone: (Result<Unit>) -> Unit = {}) {
+        viewModelScope.launch { onDone(repo.addFeed(entry.feedUrl, KIND_PODCAST)) }
     }
 }

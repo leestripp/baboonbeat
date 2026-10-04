@@ -18,7 +18,10 @@ the walk. See [Plan.md](Plan.md) for the roadmap.
 ## Features
 
 - **Podcasts** — subscribe to any RSS 2.0 + iTunes feed (hand-rolled parser,
-  no feed library) via the "+" button
+  no feed library) via the "+" button — or **discover** them: search + popular
+  chart across online directories (Apple Podcasts, gpodder.net) with automatic
+  fallback — if one directory is down the next answers, and the app tells you
+  which one served the results
 - **Audiobooks & music** — a folder of MP3s is one book/album, chapters as
   episodes in order; import via SAF folder picker or drop files in
   `/sdcard/Music/audio-books|albums` (auto-scanned)

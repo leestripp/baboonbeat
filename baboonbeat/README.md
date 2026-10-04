@@ -23,6 +23,14 @@ A podcast, audiobook and music player for Android, tuned for long walks.
 - Mini player above the tab bar; media notification + lockscreen controls via MediaSession
 - Auto-pauses when headphones unplug; wake lock keeps audio alive screen-off
 
+## Discovery
+
+- Search + popular chart across online podcast directories — Apple Podcasts first,
+  gpodder.net as fallback; if a directory is down/empty the chain tries the next and
+  the status line shows which one answered ("via gpodder.net · Apple Podcasts: HTTP
+  400 — fell back")
+- Subscribe from results with one tap (+ → ✓); already-subscribed shows a tick
+
 ## Sources
 
 - Any RSS feed via "+" — podcasts and audiobook feeds alike
