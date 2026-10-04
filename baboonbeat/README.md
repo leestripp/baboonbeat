@@ -20,7 +20,9 @@ A podcast, audiobook and music player for Android, tuned for long walks.
 - Resume memory: every episode remembers its exact position; finished episodes
   marked automatically on natural end
 - Big Now Playing controls (84dp play button, ±10s/30s seek, swipe-free)
-- Mini player above the tab bar; media notification + lockscreen controls via MediaSession
+- Tap an episode in any list → jumps straight to the full-screen player (back is
+  one swipe); mini player above the tab bar for everything else; media
+  notification + lockscreen controls via MediaSession
 - Auto-pauses when headphones unplug; wake lock keeps audio alive screen-off
 
 ## Discovery

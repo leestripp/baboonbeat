@@ -93,7 +93,7 @@ fun AppRoot(vm: LibraryViewModel) {
             }
             composable("show/{showId}") { entry ->
                 val showId = entry.arguments?.getString("showId") ?: return@composable
-                EpisodeScreen(showId, vm, onBack = { nav.popBackStack() })
+                EpisodeScreen(showId, vm, onBack = { nav.popBackStack() }, onPlay = { nav.navigate("player") })
             }
             composable("player") { NowPlayingScreen(onBack = { nav.popBackStack() }) }
         }

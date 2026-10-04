@@ -45,7 +45,7 @@ import java.util.Date
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EpisodeScreen(showId: String, vm: LibraryViewModel, onBack: () -> Unit) {
+fun EpisodeScreen(showId: String, vm: LibraryViewModel, onBack: () -> Unit, onPlay: () -> Unit = {}) {
     val context = LocalContext.current
     val show by remember(showId) { vm.show(showId) }.collectAsState(initial = null)
     // Audiobooks + music: ascending position (index in publishedAt). Podcasts: newest first.
@@ -87,7 +87,9 @@ fun EpisodeScreen(showId: String, vm: LibraryViewModel, onBack: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { playFrom(context, show, episodes, ep.id) }
+                        // lee (2026-10-04): tap-to-play jumps straight to the full-screen
+                        // player — going back is one swipe anyway.
+                        .clickable { playFrom(context, show, episodes, ep.id); onPlay() }
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                 ) {
                     Column(Modifier.weight(1f)) {
