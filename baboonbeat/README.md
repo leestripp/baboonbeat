@@ -32,6 +32,8 @@ A podcast, audiobook and music player for Android, tuned for long walks.
   the status line shows which one answered ("via gpodder.net · Apple Podcasts: HTTP
   400 — fell back")
 - Subscribe from results with one tap (+ → ✓); already-subscribed shows a tick
+- Music mode (Music tab → search icon, or the chips in Discover): Apple Music-genre
+  chart + genre-filtered search; subscriptions land on the Music tab
 
 ## Sources
 

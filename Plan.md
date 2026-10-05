@@ -58,8 +58,13 @@ sources (Escape Pod, LibriVox, Internet Archive), music collection TBD.
       shows every directory's failure reason
 - [x] Verified live: popular + search via Apple on the Motorola; gpodder fallback observed
       on both devices when Apple 400'd (pre-fix)
+- [x] Music mode: Discover screen gets Podcasts/Music chips — Music filters Apple to the
+      Music store genre (genreId=1310; chart path /genre=1310/) and subscriptions land on
+      the Music tab (kind=MUSIC). gpodder has no genre filter; its query search still applies.
 - [ ] Podcast Index directory (needs a registered API key+secret — not embeddable in a
       public repo; add behind a user-entered key later if wanted)
+- [ ] Internet Archive / Jamendo / FMA music browsing (real CC song catalogs — IA and
+      FMA keyless, Jamendo needs a free key; bigger job than directory search)
 
 ## Phase 2 — Downloads (next feature)
 

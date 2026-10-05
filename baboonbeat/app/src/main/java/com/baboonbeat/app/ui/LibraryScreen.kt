@@ -59,7 +59,8 @@ fun LibraryScreen(
     kind: String,
     vm: LibraryViewModel,
     onOpenShow: (String) -> Unit,
-    onDiscover: (() -> Unit)? = null,
+    /** Open directory discovery; the flag preselects Music mode. */
+    onDiscover: ((music: Boolean) -> Unit)? = null,
 ) {
     val shows by remember(kind) { vm.shows(kind) }.collectAsState(initial = emptyList())
     var showAdd by remember { mutableStateOf(false) }
@@ -91,9 +92,9 @@ fun LibraryScreen(
                     Icon(Icons.Filled.FolderOpen, contentDescription = "Import media folder")
                 }
             }
-            if (kind == KIND_PODCAST && onDiscover != null) {
-                IconButton(onClick = onDiscover) {
-                    Icon(Icons.Filled.Search, contentDescription = "Discover podcasts")
+            if ((kind == KIND_PODCAST || kind == KIND_MUSIC) && onDiscover != null) {
+                IconButton(onClick = { onDiscover(kind == KIND_MUSIC) }) {
+                    Icon(Icons.Filled.Search, contentDescription = "Discover")
                 }
             }
             IconButton(onClick = { showAdd = true }) {

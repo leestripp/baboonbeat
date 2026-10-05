@@ -16,6 +16,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.baboonbeat.app.data.DirectoryEntry
+import com.baboonbeat.app.data.KIND_MUSIC
 import com.baboonbeat.app.data.KIND_PODCAST
 import com.baboonbeat.app.data.normalizeFeedUrl
 
@@ -47,17 +49,27 @@ import com.baboonbeat.app.data.normalizeFeedUrl
  * the results makes fallback VISIBLE instead of silently hiding outages.
  */
 @Composable
-fun DiscoverScreen(vm: LibraryViewModel, onBack: () -> Unit, onOpenShow: (String) -> Unit) {
+fun DiscoverScreen(
+    vm: LibraryViewModel,
+    onBack: () -> Unit,
+    onOpenShow: (String) -> Unit,
+    initialMusic: Boolean = false,
+) {
     val state by vm.discover.collectAsState()
-    val subscribed by remember { vm.shows(KIND_PODCAST) }.collectAsState(initial = emptyList())
+    var music by remember { mutableStateOf(initialMusic) }
+    val kind = if (music) KIND_MUSIC else KIND_PODCAST
+    val subscribed by remember(kind) { vm.shows(kind) }.collectAsState(initial = emptyList())
     val subscribedUrls = remember(subscribed) { subscribed.map { normalizeFeedUrl(it.feedUrl) }.toSet() }
     var query by remember { mutableStateOf("") }
     var subscribeError by remember { mutableStateOf<String?>(null) }
     // Subscribed THIS session (the DB flow lags a beat behind; the tick should not).
     var addedNow by remember { mutableStateOf(setOf<String>()) }
 
-    // Popular chart on first entry; search replaces it.
-    LaunchedEffect(Unit) { vm.discoverPopular() }
+    // Popular chart on first entry; search replaces it. Mode toggle re-runs the query.
+    fun reload() {
+        if (query.isBlank()) vm.discoverPopular(music) else vm.discoverSearch(query, music)
+    }
+    LaunchedEffect(Unit) { vm.discoverPopular(music) }
 
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -68,9 +80,23 @@ fun DiscoverScreen(vm: LibraryViewModel, onBack: () -> Unit, onOpenShow: (String
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
             }
             Text(
-                "Discover podcasts",
+                if (music) "Discover music" else "Discover podcasts",
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
+            )
+        }
+
+        Row(modifier = Modifier.padding(horizontal = 16.dp)) {
+            FilterChip(
+                selected = !music,
+                onClick = { if (music) { music = false; addedNow = emptySet(); reload() } },
+                label = { Text("Podcasts") },
+            )
+            FilterChip(
+                selected = music,
+                onClick = { if (!music) { music = true; addedNow = emptySet(); reload() } },
+                label = { Text("Music") },
+                modifier = Modifier.padding(start = 8.dp),
             )
         }
 
@@ -80,7 +106,7 @@ fun DiscoverScreen(vm: LibraryViewModel, onBack: () -> Unit, onOpenShow: (String
             label = { Text("Search directories") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { vm.discoverSearch(query) }),
+            keyboardActions = KeyboardActions(onSearch = { vm.discoverSearch(query, music) }),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         )
 
@@ -155,7 +181,7 @@ fun DiscoverScreen(vm: LibraryViewModel, onBack: () -> Unit, onOpenShow: (String
                     alreadyAdded = norm in subscribedUrls || norm in addedNow,
                     onOpen = { onOpenShow(entry.feedUrl) },
                     onSubscribe = {
-                        vm.subscribe(entry) { result ->
+                        vm.subscribe(entry, kind) { result ->
                             if (result.isSuccess) {
                                 addedNow = addedNow + norm
                                 subscribeError = null

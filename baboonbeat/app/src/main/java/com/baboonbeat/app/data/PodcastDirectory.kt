@@ -26,9 +26,14 @@ data class DirectoryEntry(
  */
 interface PodcastDirectory {
     val name: String
-    suspend fun search(query: String): List<DirectoryEntry>
-    suspend fun popular(count: Int): List<DirectoryEntry>
+    /** [genreId] filters to a directory genre (Apple store genre; 1310 = Music).
+     *  Directories without genre support ignore it — the query still applies. */
+    suspend fun search(query: String, genreId: Int? = null): List<DirectoryEntry>
+    suspend fun popular(count: Int, genreId: Int? = null): List<DirectoryEntry>
 }
+
+/** Apple store genre id for Music — used by the Discover screen's Music mode. */
+const val ITUNES_GENRE_MUSIC = 1310
 
 /** Every directory in the chain failed; [failures] records why, per directory. */
 class AllDirectoriesDown(val failures: List<String>) :
@@ -47,9 +52,11 @@ class DirectoryChain(private val directories: List<PodcastDirectory>) {
         val failures: List<String>,
     )
 
-    suspend fun search(query: String): Outcome = run(query) { it.search(query) }
+    suspend fun search(query: String, genreId: Int? = null): Outcome =
+        run(query) { it.search(query, genreId) }
 
-    suspend fun popular(count: Int): Outcome = run("popular") { it.popular(count) }
+    suspend fun popular(count: Int, genreId: Int? = null): Outcome =
+        run("popular") { it.popular(count, genreId) }
 
     private suspend fun run(
         label: String,
@@ -74,8 +81,9 @@ class ITunesDirectory(private val client: OkHttpClient) : PodcastDirectory {
 
     override val name = "Apple Podcasts"
 
-    override suspend fun search(query: String): List<DirectoryEntry> {
-        val body = get("https://itunes.apple.com/search?term=${enc(query)}&media=podcast&limit=25")
+    override suspend fun search(query: String, genreId: Int?): List<DirectoryEntry> {
+        val genre = genreId?.let { "&genreId=$it" } ?: ""
+        val body = get("https://itunes.apple.com/search?term=${enc(query)}&media=podcast&limit=25$genre")
         val results = JSONObject(body).getJSONArray("results")
         return (0 until results.length()).mapNotNull { i ->
             val o = results.getJSONObject(i)
@@ -95,8 +103,10 @@ class ITunesDirectory(private val client: OkHttpClient) : PodcastDirectory {
      * Apple's chart RSS has no feed URLs, only Apple-page links — so: chart
      * (collect ids) then a single batch lookup?id=a,b,c (feed URLs). 2 calls.
      */
-    override suspend fun popular(count: Int): List<DirectoryEntry> {
-        val chart = JSONObject(get("https://itunes.apple.com/us/rss/toppodcasts/limit=$count/json"))
+    override suspend fun popular(count: Int, genreId: Int?): List<DirectoryEntry> {
+        // Chart accepts an optional genre path segment: .../limit=N/genre=ID/json
+        val genrePath = genreId?.let { "/genre=$it" } ?: ""
+        val chart = JSONObject(get("https://itunes.apple.com/us/rss/toppodcasts/limit=$count$genrePath/json"))
         val entries = chart.getJSONObject("feed").getJSONArray("entry")
         // The numeric store id lives in id.attributes.im:id — id.label is the
         // Apple page URL. One malformed id 400s the whole batch lookup
@@ -137,10 +147,13 @@ class GPodderDirectory(private val client: OkHttpClient) : PodcastDirectory {
 
     override val name = "gpodder.net"
 
-    override suspend fun search(query: String): List<DirectoryEntry> =
+    // gpodder has no genre filtering — genreId is accepted but unused; the
+    // fallback still honours the search query, which for music terms returns
+    // plenty of music shows.
+    override suspend fun search(query: String, genreId: Int?): List<DirectoryEntry> =
         parse(get("https://gpodder.net/search.json?q=${enc(query)}"))
 
-    override suspend fun popular(count: Int): List<DirectoryEntry> =
+    override suspend fun popular(count: Int, genreId: Int?): List<DirectoryEntry> =
         parse(get("https://gpodder.net/toplist/${count.coerceIn(1, 100)}.json"))
 
     /** Shared shape for search.json and toplist/N.json. */

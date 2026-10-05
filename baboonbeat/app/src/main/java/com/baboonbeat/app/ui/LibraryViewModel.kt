@@ -15,6 +15,7 @@ import com.baboonbeat.app.data.DirectoryChain
 import com.baboonbeat.app.data.DirectoryEntry
 import com.baboonbeat.app.data.LocalAudiobooks
 import com.baboonbeat.app.data.Show
+import com.baboonbeat.app.data.ITUNES_GENRE_MUSIC
 import com.baboonbeat.app.data.defaultDirectoryChain
 import com.baboonbeat.app.data.dedupeByFeed
 import com.baboonbeat.app.data.normalizeFeedUrl
@@ -86,35 +87,39 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         val failures: List<String> = emptyList(),
         /** True when EVERY directory failed — distinct from "no results". */
         val exhausted: Boolean = false,
+        /** Music mode: Apple Music-genre filter, subscriptions land on the Music tab. */
+        val music: Boolean = false,
     )
 
     val discover = kotlinx.coroutines.flow.MutableStateFlow(DiscoverState())
 
-    fun discoverPopular() = discoverWith { it.popular(25) }
+    fun discoverPopular(music: Boolean = discover.value.music) =
+        discoverWith(music) { it.popular(25, if (music) ITUNES_GENRE_MUSIC else null) }
 
-    fun discoverSearch(query: String) {
+    fun discoverSearch(query: String, music: Boolean = discover.value.music) {
         val q = query.trim()
-        if (q.isBlank()) { discoverPopular(); return }
-        discoverWith { it.search(q) }
+        if (q.isBlank()) { discoverPopular(music); return }
+        discoverWith(music) { it.search(q, if (music) ITUNES_GENRE_MUSIC else null) }
     }
 
-    private fun discoverWith(call: suspend (DirectoryChain) -> DirectoryChain.Outcome) {
+    private fun discoverWith(music: Boolean, call: suspend (DirectoryChain) -> DirectoryChain.Outcome) {
         viewModelScope.launch {
-            discover.value = DiscoverState(loading = true)
+            discover.value = DiscoverState(loading = true, music = music)
             try {
                 val outcome = call(directoryChain)
                 discover.value = DiscoverState(
                     entries = outcome.entries.dedupeByFeed(),
                     source = outcome.source.name,
                     failures = outcome.failures,
+                    music = music,
                 )
             } catch (e: AllDirectoriesDown) {
-                discover.value = DiscoverState(exhausted = true, failures = e.failures)
+                discover.value = DiscoverState(exhausted = true, failures = e.failures, music = music)
             }
         }
     }
 
-    fun subscribe(entry: DirectoryEntry, onDone: (Result<Unit>) -> Unit = {}) {
-        viewModelScope.launch { onDone(repo.addFeed(entry.feedUrl, KIND_PODCAST)) }
+    fun subscribe(entry: DirectoryEntry, kind: String = KIND_PODCAST, onDone: (Result<Unit>) -> Unit = {}) {
+        viewModelScope.launch { onDone(repo.addFeed(entry.feedUrl, kind)) }
     }
 }

@@ -69,14 +69,15 @@ fun AppRoot(vm: LibraryViewModel) {
                 LibraryScreen(
                     KIND_PODCAST, vm,
                     onOpenShow = { nav.navigate("show/${android.net.Uri.encode(it)}") },
-                    onDiscover = { nav.navigate("discover") },
+                    onDiscover = { nav.navigate("discover?music=false") },
                 )
             }
-            composable("discover") {
+            composable("discover?music={music}") { entry ->
                 DiscoverScreen(
                     vm,
                     onBack = { nav.popBackStack() },
                     onOpenShow = { nav.navigate("show/${android.net.Uri.encode(it)}") },
+                    initialMusic = entry.arguments?.getString("music") == "true",
                 )
             }
             composable("audiobooks") {
@@ -89,6 +90,7 @@ fun AppRoot(vm: LibraryViewModel) {
                 LibraryScreen(
                     KIND_MUSIC, vm,
                     onOpenShow = { nav.navigate("show/${android.net.Uri.encode(it)}") },
+                    onDiscover = { nav.navigate("discover?music=true") },
                 )
             }
             composable("show/{showId}") { entry ->
