@@ -26,6 +26,8 @@ A podcast, audiobook and music player for Android, tuned for long walks.
   searchable by Gemini, Android Auto, Wear and Bluetooth, so "play X on
   BaboonBeat" resolves by name; per-source speed/skip-silence presets apply
   to voice-started playback too
+- Unsubscribe from any show (podcast, audiobook, music) via the ⋮ menu on its
+  episode list — confirm dialog, files on the device are never deleted
 - Big Now Playing controls (84dp play button, ±10s/30s seek, swipe-free)
 - Tap an episode in any list → jumps straight to the full-screen player (back is
   one swipe); mini player above the tab bar for everything else; media
