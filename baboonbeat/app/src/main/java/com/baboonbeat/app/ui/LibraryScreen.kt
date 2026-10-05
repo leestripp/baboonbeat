@@ -2,7 +2,9 @@ package com.baboonbeat.app.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,7 +15,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -32,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -124,12 +130,7 @@ fun LibraryScreen(
                         .clickable { onOpenShow(show.feedUrl) }
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                 ) {
-                    AsyncImage(
-                        model = show.imageUrl,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(56.dp).clip(MaterialTheme.shapes.medium),
-                    )
+                    ShowCover(show, Modifier.size(56.dp).clip(MaterialTheme.shapes.medium))
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                         Text(show.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
@@ -171,4 +172,36 @@ private fun AddFeedDialog(kind: String, onDismiss: () -> Unit, onAdd: (String) -
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+/** Cover art, or a kind-appropriate icon placeholder when the show has no image
+ * (local audiobooks/music imports have no URL art — the icon carries the row). */
+@Composable
+private fun ShowCover(show: com.baboonbeat.app.data.Show, modifier: Modifier = Modifier) {
+    if (show.imageUrl != null) {
+        AsyncImage(
+            model = show.imageUrl,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = modifier,
+        )
+    } else {
+        Box(
+            modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                placeholderIcon(show.kind),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(30.dp),
+            )
+        }
+    }
+}
+
+private fun placeholderIcon(kind: String): ImageVector = when (kind) {
+    KIND_AUDIOBOOK -> Icons.Filled.Book
+    KIND_MUSIC -> Icons.Filled.MusicNote
+    else -> Icons.Filled.Headphones
 }
