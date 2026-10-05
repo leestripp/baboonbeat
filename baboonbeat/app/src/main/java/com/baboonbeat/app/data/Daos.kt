@@ -17,6 +17,16 @@ interface ShowDao {
     @Query("SELECT * FROM shows")
     suspend fun all(): List<Show>
 
+    // One-shot variants for the MediaLibraryService (background service, no Flows).
+    @Query("SELECT * FROM shows WHERE kind = :kind ORDER BY title")
+    suspend fun byKind(kind: String): List<Show>
+
+    @Query("SELECT * FROM shows WHERE feedUrl = :id")
+    suspend fun byId(id: String): Show?
+
+    @Query("SELECT * FROM shows WHERE title LIKE '%' || :q || '%' ORDER BY title LIMIT 10")
+    suspend fun searchByTitle(q: String): List<Show>
+
     @Query("SELECT COUNT(*) FROM shows")
     suspend fun count(): Int
 
@@ -49,6 +59,19 @@ interface EpisodeDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE) // keep saved progress on re-parse
     suspend fun upsertAll(items: List<Episode>)
+
+    // One-shot variants for the MediaLibraryService (background service, no Flows).
+    @Query("SELECT * FROM episodes WHERE showId = :showId ORDER BY publishedAt DESC")
+    suspend fun byShowDesc(showId: String): List<Episode>
+
+    @Query("SELECT * FROM episodes WHERE showId = :showId ORDER BY publishedAt ASC")
+    suspend fun byShowAsc(showId: String): List<Episode>
+
+    @Query("SELECT * FROM episodes WHERE id = :id")
+    suspend fun episodeById(id: String): Episode?
+
+    @Query("SELECT * FROM episodes WHERE title LIKE '%' || :q || '%' ORDER BY publishedAt DESC LIMIT 25")
+    suspend fun searchByTitle(q: String): List<Episode>
 
     @Query("UPDATE episodes SET positionMs = :pos WHERE id = :id")
     suspend fun updatePosition(id: String, pos: Long)

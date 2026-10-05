@@ -66,6 +66,26 @@ sources (Escape Pod, LibriVox, Internet Archive), music collection TBD.
 - [ ] Internet Archive / Jamendo / FMA music browsing (real CC song catalogs — IA and
       FMA keyless, Jamendo needs a free key; bigger job than directory search)
 
+## Phase 1.6 — Voice control (Gemini era) — in progress
+
+Google Assistant was removed from Android 2026-09-04; Gemini is the voice
+interface. Media control goes through the same MediaSession machinery, so the
+plan is platform work, not Assistant-specific work.
+
+- [x] MediaLibraryService upgrade (PlaybackService): expose the Room library as a
+      browsable/searchable MediaBrowser tree — root → Podcasts/Audiobooks/Music →
+      shows → episodes — so "play X on BaboonBeat" resolves by name via Gemini,
+      Android Auto, Wear, etc. onAddMediaItems resolves mediaId → playable item
+      (localPath ?: audioUrl) and applies the per-show speed/skip-silence preset.
+- [x] Verify: service boots, playback regression-clean, library tree visible to
+      controllers (dumpsys media_session: session live, state=PLAYING after tap).
+- [ ] Hands-on Gemini voice test for lee ("play Escape Pod on BaboonBeat",
+      "pause") — needs his voice; everything on our side is in place.
+- [ ] AppFunctions (Android 16+, API 36) — "set speed", "download episode" style
+      app-specific voice actions. DEFERRED: edge 30 runs Android 14 (SDK 34);
+      revisit if it gets an Android 16 upgrade. No App Actions (sunset with
+      Assistant).
+
 ## Phase 2 — Downloads (next feature)
 
 - [ ] Per-episode download button → DownloadManager or WorkManager+OkHttp into app files dir
