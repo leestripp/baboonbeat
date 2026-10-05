@@ -19,6 +19,11 @@ A podcast, audiobook and music player for Android, tuned for long walks.
 - **Silence skipping** per show (ExoPlayer skip-silence)
 - Resume memory: every episode remembers its exact position; finished episodes
   marked automatically on natural end
+- Voice: playback service is a MediaLibraryService — its library tree
+  (podcasts / audiobooks / music → shows → episodes) is browseable and
+  searchable by Gemini, Android Auto, Wear and Bluetooth, so "play X on
+  BaboonBeat" resolves by name; per-source speed/skip-silence presets apply
+  to voice-started playback too
 - Big Now Playing controls (84dp play button, ±10s/30s seek, swipe-free)
 - Tap an episode in any list → jumps straight to the full-screen player (back is
   one swipe); mini player above the tab bar for everything else; media
