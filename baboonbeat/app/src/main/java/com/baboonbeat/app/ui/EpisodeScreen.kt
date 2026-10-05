@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -54,6 +55,10 @@ fun EpisodeScreen(showId: String, vm: LibraryViewModel, onBack: () -> Unit, onPl
         if (asc) vm.episodesAsc(showId) else vm.episodes(showId)
     }.collectAsState(initial = emptyList())
     var refreshing by remember { mutableStateOf(false) }
+    // Multi-file sources (audiobooks/music): "Resume" jumps to the first unfinished
+    // chapter — the book-level continue lee asked for (2026-10-05).
+    val resumeIndex = if (asc) episodes.indexOfFirst { !it.isFinished } else -1
+    val hasProgress = episodes.any { it.isFinished || it.positionMs > 0 }
 
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
@@ -82,6 +87,39 @@ fun EpisodeScreen(showId: String, vm: LibraryViewModel, onBack: () -> Unit, onPl
         )
 
         LazyColumn {
+            if (asc && hasProgress && resumeIndex > 0) {
+                item(key = "resume") {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { playFrom(context, show, episodes, episodes[resumeIndex].id); onPlay() }
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                    ) {
+                        Icon(
+                            Icons.Filled.PlayCircle,
+                            contentDescription = "Resume",
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                            Text(
+                                "Resume",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                episodes[resumeIndex].title,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                }
+            }
             items(episodes, key = { it.id }) { ep ->
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

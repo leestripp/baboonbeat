@@ -17,8 +17,10 @@ A podcast, audiobook and music player for Android, tuned for long walks.
   its own speed, silence-skip and intro-skip settings (e.g. 1.5x with a
   90-second intro skip)
 - **Silence skipping** per show (ExoPlayer skip-silence)
-- Resume memory: every episode remembers its exact position; finished episodes
-  marked automatically on natural end
+- Resume memory: every episode remembers its exact position (saved every second,
+  survives app kills); finished episodes marked automatically on natural end;
+  audiobook/music screens get a "Resume" row that jumps to the first unfinished
+  chapter — the multi-file continue
 - Voice: playback service is a MediaLibraryService — its library tree
   (podcasts / audiobooks / music → shows → episodes) is browseable and
   searchable by Gemini, Android Auto, Wear and Bluetooth, so "play X on
