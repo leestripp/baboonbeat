@@ -1,5 +1,7 @@
 # BaboonBeat
 
+![BaboonBeat — we slap the bongos so you don't have to](resources/banner.png)
+
 <p>
   <img src="icon-192.png" align="right" width="96" alt="BaboonBeat icon" />
 </p>
