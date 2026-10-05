@@ -39,6 +39,9 @@ interface ShowDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(show: Show)
 
+    @Query("DELETE FROM shows WHERE feedUrl = :id")
+    suspend fun deleteById(id: String)
+
     @Query("UPDATE shows SET speedPreset = :speed WHERE feedUrl = :id")
     suspend fun updateSpeed(id: String, speed: Float)
 
@@ -72,6 +75,9 @@ interface EpisodeDao {
 
     @Query("SELECT * FROM episodes WHERE title LIKE '%' || :q || '%' ORDER BY publishedAt DESC LIMIT 25")
     suspend fun searchByTitle(q: String): List<Episode>
+
+    @Query("DELETE FROM episodes WHERE showId = :showId")
+    suspend fun deleteByShow(showId: String)
 
     @Query("UPDATE episodes SET positionMs = :pos WHERE id = :id")
     suspend fun updatePosition(id: String, pos: Long)

@@ -13,10 +13,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -55,6 +60,8 @@ fun EpisodeScreen(showId: String, vm: LibraryViewModel, onBack: () -> Unit, onPl
         if (asc) vm.episodesAsc(showId) else vm.episodes(showId)
     }.collectAsState(initial = emptyList())
     var refreshing by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var confirmUnsubscribe by remember { mutableStateOf(false) }
     // Multi-file sources (audiobooks/music): "Resume" jumps to the first unfinished
     // chapter — the book-level continue lee asked for (2026-10-05).
     val resumeIndex = if (asc) episodes.indexOfFirst { !it.isFinished } else -1
@@ -71,6 +78,19 @@ fun EpisodeScreen(showId: String, vm: LibraryViewModel, onBack: () -> Unit, onPl
                 }
             },
             actions = {
+                // Unsubscribe — lee (2026-10-05): needs to be reachable for ANY
+                // subscribed show, all kinds.
+                Box {
+                    IconButton(onClick = { menuOpen = true }) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "More options")
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Unsubscribe") },
+                            onClick = { menuOpen = false; confirmUnsubscribe = true },
+                        )
+                    }
+                }
                 IconButton(onClick = {
                     refreshing = true
                     if (show?.let { LocalAudiobooks.isLocal(it.feedUrl) } == true) {
@@ -172,6 +192,26 @@ fun EpisodeScreen(showId: String, vm: LibraryViewModel, onBack: () -> Unit, onPl
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp))
             }
         }
+    }
+
+    val current = show
+    if (confirmUnsubscribe && current != null) {
+        AlertDialog(
+            onDismissRequest = { confirmUnsubscribe = false },
+            title = { Text("Unsubscribe from \"${current.title}\"?") },
+            text = { Text("Removes this show and its episodes from your library. Files on the device are not deleted.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmUnsubscribe = false
+                    vm.unsubscribe(current.feedUrl, onBack)
+                }) {
+                    Text("Unsubscribe", color = MaterialTheme.colorScheme.primary)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmUnsubscribe = false }) { Text("Cancel") }
+            },
+        )
     }
 }
 

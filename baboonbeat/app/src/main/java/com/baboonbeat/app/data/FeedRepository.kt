@@ -32,6 +32,12 @@ class FeedRepository(context: Context, val db: BaboonDb) {
         db.showDao().all().filter { it.kind == kind }.forEach { refresh(it) }
     }
 
+    /** Unsubscribe: drop the show and its episodes. Files on the device are not touched. */
+    suspend fun removeFeed(showId: String) = withContext(Dispatchers.IO) {
+        db.episodeDao().deleteByShow(showId)
+        db.showDao().deleteById(showId)
+    }
+
     suspend fun addFeed(url: String, kind: String): Result<Unit> =
         refresh(Show(feedUrl = url, title = url, author = null, imageUrl = null, kind = kind))
 

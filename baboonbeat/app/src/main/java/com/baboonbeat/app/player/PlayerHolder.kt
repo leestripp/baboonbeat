@@ -132,6 +132,11 @@ object PlayerHolder {
         }
     }
 
+    /** Stop entirely (e.g. after unsubscribing the show that's playing). */
+    fun stop() {
+        player?.stop()
+    }
+
     fun togglePlayPause() {
         player?.let { if (it.isPlaying) it.pause() else it.play() }
     }

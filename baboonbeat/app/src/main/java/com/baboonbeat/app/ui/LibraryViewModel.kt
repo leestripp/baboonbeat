@@ -18,6 +18,7 @@ import com.baboonbeat.app.data.Show
 import com.baboonbeat.app.data.ITUNES_GENRE_MUSIC
 import com.baboonbeat.app.data.defaultDirectoryChain
 import com.baboonbeat.app.data.dedupeByFeed
+import com.baboonbeat.app.player.PlayerHolder
 import com.baboonbeat.app.data.normalizeFeedUrl
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
@@ -116,6 +117,16 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: AllDirectoriesDown) {
                 discover.value = DiscoverState(exhausted = true, failures = e.failures, music = music)
             }
+        }
+    }
+
+    /** Unsubscribe from anything in the library (podcast feed, audiobook, music).
+     *  Stops playback first if this show is what's playing. Files are not deleted. */
+    fun unsubscribe(showId: String, onDone: () -> Unit = {}) {
+        if (PlayerHolder.state.value.showId == showId) PlayerHolder.stop()
+        viewModelScope.launch {
+            repo.removeFeed(showId)
+            onDone()
         }
     }
 
