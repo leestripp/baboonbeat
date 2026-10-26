@@ -7,11 +7,19 @@ import okhttp3.Cache
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import java.util.concurrent.TimeUnit
 
 class FeedRepository(context: Context, val db: BaboonDb) {
 
+    // Timeouts are the whole point: the previous client had none, and a hung feed
+    // made subscribe/list-fetch spin forever (lee, 2026-10-05). callTimeout is the
+    // hard cap over everything (DNS+connect+read combined).
     private val client = OkHttpClient.Builder()
         .cache(Cache(File(context.cacheDir, "feed_cache"), 32L * 1024 * 1024))
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
+        .writeTimeout(10, TimeUnit.SECONDS)
+        .callTimeout(30, TimeUnit.SECONDS)
         .build()
 
     /** Built-in starter catalogue: Leo's network + Escape Pod. All 1.0x — lee hates 1.5x. */
@@ -46,7 +54,13 @@ class FeedRepository(context: Context, val db: BaboonDb) {
             val request = Request.Builder().url(show.feedUrl).build()
             client.newCall(request).execute().use { resp ->
                 if (!resp.isSuccessful) return@withContext Result.failure(IllegalStateException("HTTP ${resp.code}"))
-                val parsed = resp.body!!.byteStream().use { RssParser.parse(it) }
+                // ParserGuard: even a drip-feed server can't pin the parse past 20s.
+                val guard = ParserGuard(timeoutSeconds = 20)
+                val parsed = try {
+                    resp.body!!.byteStream().use { RssParser.parse(it, guard) }
+                } finally {
+                    guard.stop()
+                }
                 val now = System.currentTimeMillis()
                 val episodes = parsed.items
                     .filter { it.audioUrl.isNotBlank() }

@@ -61,9 +61,23 @@ fun DiscoverScreen(
     val subscribed by remember(kind) { vm.shows(kind) }.collectAsState(initial = emptyList())
     val subscribedUrls = remember(subscribed) { subscribed.map { normalizeFeedUrl(it.feedUrl) }.toSet() }
     var query by remember { mutableStateOf("") }
-    var subscribeError by remember { mutableStateOf<String?>(null) }
+    // Row-level subscribe errors (normalized feedUrl -> message): one bad feed must
+    // never nuke the whole list — lee (2026-10-05) saw everything vanish on failure.
+    var subscribeErrors by remember { mutableStateOf(mapOf<String, String>()) }
     // Subscribed THIS session (the DB flow lags a beat behind; the tick should not).
     var addedNow by remember { mutableStateOf(setOf<String>()) }
+
+    fun subscribeEntry(entry: DirectoryEntry, norm: String) {
+        if (norm in addedNow || norm in subscribedUrls) return
+        vm.subscribe(entry, kind) { result ->
+            if (result.isSuccess) {
+                addedNow = addedNow + norm
+                subscribeErrors = subscribeErrors - norm
+            } else {
+                subscribeErrors = subscribeErrors + (norm to (result.exceptionOrNull()?.message ?: "subscribe failed"))
+            }
+        }
+    }
 
     // Popular chart on first entry; search replaces it. Mode toggle re-runs the query.
     fun reload() {
@@ -164,32 +178,16 @@ fun DiscoverScreen(
             }
         }
 
-        subscribeError?.let {
-            Text(
-                it,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
-        }
-
         LazyColumn {
             items(state.entries, key = { it.feedUrl }) { entry ->
                 val norm = normalizeFeedUrl(entry.feedUrl)
                 DiscoverRow(
                     entry = entry,
                     alreadyAdded = norm in subscribedUrls || norm in addedNow,
-                    onOpen = { onOpenShow(entry.feedUrl) },
-                    onSubscribe = {
-                        vm.subscribe(entry, kind) { result ->
-                            if (result.isSuccess) {
-                                addedNow = addedNow + norm
-                                subscribeError = null
-                            } else {
-                                subscribeError = result.exceptionOrNull()?.message ?: "subscribe failed"
-                            }
-                        }
-                    },
+                    // Row tap = subscribe (then open); the + button stays for precision.
+                    onOpen = { subscribeEntry(entry, norm); onOpenShow(entry.feedUrl) },
+                    subscribeError = subscribeErrors[norm],
+                    onSubscribe = { subscribeEntry(entry, norm) },
                 )
             }
         }
@@ -200,6 +198,7 @@ fun DiscoverScreen(
 private fun DiscoverRow(
     entry: DirectoryEntry,
     alreadyAdded: Boolean,
+    subscribeError: String?,
     onOpen: () -> Unit,
     onSubscribe: () -> Unit,
 ) {

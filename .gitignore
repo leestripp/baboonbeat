@@ -1,5 +1,35 @@
-# --- Local media (audiobooks/test content — large, never push) ---
+# --- Local media (personal/test content — never push) ---
 media/
+Music/
+downloads/
+*.mp3
+*.wav
+*.flac
+*.ogg
+*.m4a
+*.aac
+*.opus
+*.mp4
+*.mkv
+*.avi
+*.mov
+*.webm
+*.m4v
+*.vob
+
+# --- Personal yt-dlp tooling, browser credentials, and download state ---
+yt-dlp
+yt-dlp.exe
+yt-dlp_*
+*yt-dlp*.sh
+*yt-dlp*.py
+*youtube*.sh
+*youtube*.py
+download-liked-music.*
+*cookies*.txt
+archive.txt
+archive-*.txt
+playlist.tsv
 
 # --- Agent runtime state (.daedalus* — memory/session scratch) ---
 .daedalus/

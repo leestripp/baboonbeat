@@ -20,7 +20,11 @@ A podcast, audiobook and music player for Android, tuned for long walks.
 - Resume memory: every episode remembers its exact position (saved every second,
   survives app kills); finished episodes marked automatically on natural end;
   audiobook/music screens get a "Resume" row that jumps to the first unfinished
-  chapter — the multi-file continue
+  chapter — the multi-file continue. Music also saves the active queue so
+  **Resume last music** restores the same shuffled run after an app restart
+- Local-music-only library: **Shuffle all music** combines every album into one
+  continuous queue; automatic advance and Bluetooth next/previous cross album
+  boundaries without another trip to the phone
 - Voice: playback service is a MediaLibraryService — its library tree
   (podcasts / audiobooks / music → shows → episodes) is browseable and
   searchable by Gemini, Android Auto, Wear and Bluetooth, so "play X on
@@ -41,8 +45,6 @@ A podcast, audiobook and music player for Android, tuned for long walks.
   the status line shows which one answered ("via gpodder.net · Apple Podcasts: HTTP
   400 — fell back")
 - Subscribe from results with one tap (+ → ✓); already-subscribed shows a tick
-- Music mode (Music tab → search icon, or the chips in Discover): Apple Music-genre
-  chart + genre-filtered search; subscriptions land on the Music tab
 
 ## Sources
 

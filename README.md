@@ -26,7 +26,9 @@ the walk. See [Plan.md](Plan.md) for the roadmap.
   which one served the results
 - **Audiobooks & music** — a folder of MP3s is one book/album, chapters as
   episodes in order; import via SAF folder picker or drop files in
-  `/sdcard/Music/audio-books|albums` (auto-scanned)
+  `/sdcard/Music/audio-books|albums` (auto-scanned). Music is local audio only:
+  **Shuffle all** builds one continuous queue across every album, and **Resume**
+  restores its track order and position
 - **Per-show playback presets** — variable speed (0.6x–3.0x), silence skipping
   and intro-skip travel in the media item, applied instantly without touching
   the database mid-playback

@@ -23,15 +23,51 @@ data class ParsedFeed(
     val items: List<ParsedItem>,
 )
 
+/**
+ * Hard cap on a single parse. A drip-feed server (bytes trickling just fast
+ * enough to beat the socket timeout) could otherwise pin the parse forever;
+ * after [timeoutSeconds] the guard interrupts the parsing thread.
+ */
+class ParserGuard(private val timeoutSeconds: Long = 20) {
+    @Volatile var interruptHandlers = false
+        private set
+    private val watchdog = Thread {
+        try {
+            Thread.sleep(timeoutSeconds * 1000)
+            interruptHandlers = true
+            parserThread?.interrupt()
+        } catch (_: InterruptedException) {
+        }
+    }
+    private var parserThread: Thread? = null
+    private var started = false
+
+    fun startWatch() {
+        if (started) return
+        started = true
+        parserThread = Thread.currentThread()
+        watchdog.isDaemon = true
+        watchdog.start()
+    }
+
+    /** Call when the parse finished in time — cancels the watchdog. */
+    fun stop() = watchdog.interrupt()
+}
+
 /** Minimal RSS 2.0 + iTunes-namespace parser. No external feed library needed. */
 object RssParser {
     private val dateFormat = SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss Z", Locale.US)
 
-    fun parse(input: InputStream): ParsedFeed {
+    // Active guard for the in-flight parse (single-threaded per parse).
+    private var activeGuard: ParserGuard? = null
+
+    fun parse(input: InputStream, guard: ParserGuard? = null): ParsedFeed {
         val factory = XmlPullParserFactory.newInstance()
         factory.isNamespaceAware = true
         val parser = factory.newPullParser()
         parser.setInput(input, null)
+        activeGuard = guard
+        guard?.startWatch()
 
         var feedTitle = ""
         var feedAuthor: String? = null
@@ -51,6 +87,8 @@ object RssParser {
             }
             event = parser.next()
         }
+        activeGuard = null
+        guard?.stop()
         return ParsedFeed(feedTitle, feedAuthor, feedImage, items)
     }
 
@@ -111,6 +149,10 @@ object RssParser {
 
     /** Advance past TEXT + END_TAG for a simple text element. */
     private fun text(parser: XmlPullParser): String {
+        // Watchdog escape hatch: after the hard cap, unwind the parse from any depth.
+        if (activeGuard?.interruptHandlers == true) {
+            throw java.io.InterruptedIOException("parse watchdog fired")
+        }
         var result = ""
         if (parser.next() == XmlPullParser.TEXT) {
             result = parser.text

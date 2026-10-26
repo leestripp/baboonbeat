@@ -19,7 +19,9 @@ import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -61,6 +63,8 @@ fun LibraryScreen(
     onOpenShow: (String) -> Unit,
     /** Open directory discovery; the flag preselects Music mode. */
     onDiscover: ((music: Boolean) -> Unit)? = null,
+    onShuffleAll: (() -> Unit)? = null,
+    onResumeLast: (() -> Unit)? = null,
 ) {
     val shows by remember(kind) { vm.shows(kind) }.collectAsState(initial = emptyList())
     var showAdd by remember { mutableStateOf(false) }
@@ -92,13 +96,25 @@ fun LibraryScreen(
                     Icon(Icons.Filled.FolderOpen, contentDescription = "Import media folder")
                 }
             }
-            if ((kind == KIND_PODCAST || kind == KIND_MUSIC) && onDiscover != null) {
-                IconButton(onClick = { onDiscover(kind == KIND_MUSIC) }) {
+            if (kind == KIND_MUSIC && onShuffleAll != null) {
+                IconButton(onClick = onShuffleAll) {
+                    Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle all music")
+                }
+            }
+            if (kind == KIND_MUSIC && onResumeLast != null) {
+                IconButton(onClick = onResumeLast) {
+                    Icon(Icons.Filled.PlayCircle, contentDescription = "Resume last music")
+                }
+            }
+            if (kind == KIND_PODCAST && onDiscover != null) {
+                IconButton(onClick = { onDiscover(false) }) {
                     Icon(Icons.Filled.Search, contentDescription = "Discover")
                 }
             }
-            IconButton(onClick = { showAdd = true }) {
-                Icon(Icons.Filled.Add, contentDescription = "Add feed")
+            if (kind != KIND_MUSIC) {
+                IconButton(onClick = { showAdd = true }) {
+                    Icon(Icons.Filled.Add, contentDescription = "Add feed")
+                }
             }
         }
 

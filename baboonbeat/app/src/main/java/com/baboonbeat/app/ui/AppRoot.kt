@@ -90,7 +90,12 @@ fun AppRoot(vm: LibraryViewModel) {
                 LibraryScreen(
                     KIND_MUSIC, vm,
                     onOpenShow = { nav.navigate("show/${android.net.Uri.encode(it)}") },
-                    onDiscover = { nav.navigate("discover?music=true") },
+                    onShuffleAll = {
+                        vm.shuffleAllMusic { started -> if (started) nav.navigate("player") }
+                    },
+                    onResumeLast = {
+                        vm.resumeLastMusic { started -> if (started) nav.navigate("player") }
+                    },
                 )
             }
             composable("show/{showId}") { entry ->

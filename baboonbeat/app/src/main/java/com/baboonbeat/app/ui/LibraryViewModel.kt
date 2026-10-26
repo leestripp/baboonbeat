@@ -19,6 +19,7 @@ import com.baboonbeat.app.data.ITUNES_GENRE_MUSIC
 import com.baboonbeat.app.data.defaultDirectoryChain
 import com.baboonbeat.app.data.dedupeByFeed
 import com.baboonbeat.app.player.PlayerHolder
+import com.baboonbeat.app.player.QueueEntry
 import com.baboonbeat.app.data.normalizeFeedUrl
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
@@ -69,6 +70,31 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refreshShow(show: Show, onDone: (Result<Unit>) -> Unit = {}) {
         viewModelScope.launch { onDone(repo.refresh(show)) }
+    }
+
+    private suspend fun localMusicQueue(): List<QueueEntry> =
+        repo.db.showDao().byKind(KIND_MUSIC)
+            .filter { LocalAudiobooks.isLocal(it.feedUrl) }
+            .sortedBy { it.title }
+            .flatMap { show ->
+                repo.db.episodeDao().byShowAsc(show.feedUrl)
+                    .map { episode -> QueueEntry(episode, show) }
+            }
+
+    /** One continuous, freshly shuffled queue across every local music album. */
+    fun shuffleAllMusic(onDone: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val queue = localMusicQueue().shuffled()
+            if (queue.isNotEmpty()) PlayerHolder.playQueue(getApplication(), queue, 0)
+            onDone(queue.isNotEmpty())
+        }
+    }
+
+    /** Resume the saved music queue, its track order, and its saved track position. */
+    fun resumeLastMusic(onDone: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            onDone(PlayerHolder.resumeLast(getApplication(), KIND_MUSIC))
+        }
     }
 
     fun addFeed(url: String, kind: String, onDone: (Result<Unit>) -> Unit = {}) {

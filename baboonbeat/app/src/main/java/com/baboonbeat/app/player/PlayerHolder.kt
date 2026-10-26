@@ -4,12 +4,14 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.baboonbeat.app.data.BaboonDb
 import com.baboonbeat.app.data.Episode
+import com.baboonbeat.app.data.KIND_MUSIC
 import com.baboonbeat.app.data.Show
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +21,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONException
+
+data class QueueEntry(val episode: Episode, val show: Show)
 
 /**
  * Process-wide handle to the service-owned ExoPlayer, plus the UI state flow.
@@ -32,6 +38,7 @@ object PlayerHolder {
         private set
 
     private var player: ExoPlayer? = null
+    private var queuePrefs: android.content.SharedPreferences? = null
 
     /** Set when play() runs before the service-owned ExoPlayer exists; replayed by attach(). */
     private var pendingPlay: (() -> Unit)? = null
@@ -51,8 +58,9 @@ object PlayerHolder {
 
     val state = MutableStateFlow(UiState())
 
-    fun init(db: BaboonDb) {
+    fun init(context: Context, db: BaboonDb) {
         this.db = db
+        queuePrefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     }
 
     fun attach(p: ExoPlayer) {
@@ -84,41 +92,53 @@ object PlayerHolder {
         state.update { UiState() }
     }
 
-    /** Load [episodes] as a queue starting at [startIndex]; resumes saved position. */
+    /** Load one show as a queue starting at [startIndex]; resumes saved position. */
     fun play(context: Context, show: Show, episodes: List<Episode>, startIndex: Int) {
-        if (episodes.isEmpty() || startIndex !in episodes.indices) return
+        playQueue(context, episodes.map { QueueEntry(it, show) }, startIndex)
+    }
 
-        val request: (ExoPlayer) -> Unit = queue@{ p ->
-        val items = episodes.map { ep ->
-            val art = ep.imageUrl ?: show.imageUrl
-            MediaItem.Builder()
-                .setMediaId(ep.id)
-                .setUri(Uri.parse(ep.localPath ?: ep.audioUrl))
-                .setMediaMetadata(
-                    MediaMetadata.Builder()
-                        .setTitle(ep.title)
-                        .setArtist(show.title)
-                        .setArtworkUri(art?.let(Uri::parse))
-                        .setExtras(Bundle().apply {
-                            putString("showId", show.feedUrl)
-                            putFloat("speed", show.speedPreset)
-                            putBoolean("skipSilence", show.skipSilence)
-                            putInt("skipIntro", show.skipIntroSec)
-                        })
-                        .build()
-                )
-                .build()
-        }
+    /**
+     * Play a queue that may span albums. One ExoPlayer queue means automatic
+     * advance and Bluetooth next/previous keep working across album boundaries.
+     */
+    fun playQueue(context: Context, entries: List<QueueEntry>, startIndex: Int) {
+        if (entries.isEmpty() || startIndex !in entries.indices) return
+        saveQueue(entries, entries[startIndex].episode.id)
 
-        val resumeMs = episodes[startIndex].positionMs
-        val introMs = show.skipIntroSec * 1000L
-        p.setMediaItems(items)
-        p.setPlaybackSpeed(show.speedPreset)
-        p.setSkipSilenceEnabled(show.skipSilence)
-        p.seekTo(startIndex, if (resumeMs > 0) resumeMs else introMs)
-        p.prepare()
-        p.playWhenReady = true
-        refreshState(p)
+        val request: (ExoPlayer) -> Unit = { p ->
+            val items = entries.map { entry ->
+                val ep = entry.episode
+                val show = entry.show
+                val art = ep.imageUrl ?: show.imageUrl
+                MediaItem.Builder()
+                    .setMediaId(ep.id)
+                    .setUri(Uri.parse(ep.localPath ?: ep.audioUrl))
+                    .setMediaMetadata(
+                        MediaMetadata.Builder()
+                            .setTitle(ep.title)
+                            .setArtist(show.title)
+                            .setArtworkUri(art?.let(Uri::parse))
+                            .setExtras(Bundle().apply {
+                                putString("showId", show.feedUrl)
+                                putFloat("speed", show.speedPreset)
+                                putBoolean("skipSilence", show.skipSilence)
+                                putInt("skipIntro", show.skipIntroSec)
+                            })
+                            .build()
+                    )
+                    .build()
+            }
+
+            val first = entries[startIndex]
+            val resumeMs = first.episode.positionMs
+            val introMs = first.show.skipIntroSec * 1000L
+            p.setMediaItems(items)
+            p.setPlaybackSpeed(first.show.speedPreset)
+            p.setSkipSilenceEnabled(first.show.skipSilence)
+            p.seekTo(startIndex, if (resumeMs > 0) resumeMs else introMs)
+            p.prepare()
+            p.playWhenReady = true
+            refreshState(p)
         }
 
         val cur = player
@@ -129,6 +149,48 @@ object PlayerHolder {
             context.startForegroundService(Intent(context, PlaybackService::class.java))
         } else {
             request(cur)
+        }
+    }
+
+    /** Restore the last queue of [expectedKind], including its order and current track. */
+    suspend fun resumeLast(context: Context, expectedKind: String = KIND_MUSIC): Boolean {
+        val prefs = queuePrefs ?: return false
+        if (prefs.getString(KEY_QUEUE_KIND, null) != expectedKind) return false
+        val ids = savedQueueIds(prefs)
+        if (ids.isEmpty()) return false
+
+        val entries = ids.mapNotNull { id ->
+            val ep = db.episodeDao().episodeById(id) ?: return@mapNotNull null
+            val show = db.showDao().byId(ep.showId) ?: return@mapNotNull null
+            if (show.kind == expectedKind) QueueEntry(ep, show) else null
+        }
+        if (entries.isEmpty()) return false
+
+        val currentId = prefs.getString(KEY_CURRENT_ID, null)
+        val startIndex = entries.indexOfFirst { it.episode.id == currentId }.takeIf { it >= 0 } ?: 0
+        playQueue(context, entries, startIndex)
+        return true
+    }
+
+    private fun saveQueue(entries: List<QueueEntry>, currentId: String) {
+        val ids = JSONArray()
+        entries.forEach { ids.put(it.episode.id) }
+        val kind = entries.map { it.show.kind }.distinct().singleOrNull() ?: "MIXED"
+        queuePrefs?.edit()
+            ?.putString(KEY_QUEUE_IDS, ids.toString())
+            ?.putString(KEY_CURRENT_ID, currentId)
+            ?.putString(KEY_QUEUE_KIND, kind)
+            ?.apply()
+    }
+
+    private fun savedQueueIds(prefs: android.content.SharedPreferences): List<String> {
+        val raw = prefs.getString(KEY_QUEUE_IDS, null) ?: return emptyList()
+        return try {
+            val json = JSONArray(raw)
+            List(json.length()) { json.getString(it) }
+        } catch (e: JSONException) {
+            Log.w(TAG, "Ignoring malformed saved playback queue", e)
+            emptyList()
         }
     }
 
@@ -216,7 +278,10 @@ object PlayerHolder {
             if (prev != null && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
                 scope.launch(Dispatchers.IO) { db.episodeDao().markFinished(prev) }
             }
-            mediaItem?.let { applyShowPrefs(it) }
+            mediaItem?.let {
+                applyShowPrefs(it)
+                queuePrefs?.edit()?.putString(KEY_CURRENT_ID, it.mediaId)?.apply()
+            }
             player?.let { refreshState(it) }
         }
 
@@ -248,3 +313,9 @@ object PlayerHolder {
         if (introMs > 0 && p.currentPosition < 500) p.seekTo(introMs)
     }
 }
+
+private const val PREFS_NAME = "playback_queue"
+private const val KEY_QUEUE_IDS = "queue_ids"
+private const val KEY_CURRENT_ID = "current_id"
+private const val KEY_QUEUE_KIND = "queue_kind"
+private const val TAG = "PlayerHolder"

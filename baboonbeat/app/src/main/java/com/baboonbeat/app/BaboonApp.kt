@@ -15,6 +15,6 @@ class BaboonApp : Application() {
         super.onCreate()
         db = BaboonDb.get(this)
         repo = FeedRepository(this, db)
-        PlayerHolder.init(db)
+        PlayerHolder.init(this, db)
     }
 }
