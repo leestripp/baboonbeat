@@ -18,13 +18,20 @@ A podcast, audiobook and music player for Android, tuned for long walks.
   90-second intro skip)
 - **Silence skipping** per show (ExoPlayer skip-silence)
 - Resume memory: every episode remembers its exact position (saved every second,
-  survives app kills); finished episodes marked automatically on natural end;
-  audiobook/music screens get a "Resume" row that jumps to the first unfinished
-  chapter — the multi-file continue. Music also saves the active queue so
+  survives app kills); finished episodes are marked automatically on natural end
+- One-tap collection resume: tapping an audiobook or music album plays its bookmarked
+  chapter/track from the saved position, even after an app restart or listening to
+  another collection. The list icon opens individual chapters/tracks; its Resume row
+  uses the same bookmark. Podcast shows resume their partially played episode, then
+  advance to the newest; with no partial episode they start at the newest unfinished
+  episode. Finished podcast episodes are hidden from episode lists, automatic playback
+  queues, and media search. The list icon retains manual episode selection. Music also
+  saves the active queue so
   **Resume last music** restores the same shuffled run after an app restart
-- Local-music-only library: **Shuffle all music** combines every album into one
-  continuous queue; automatic advance and Bluetooth next/previous cross album
-  boundaries without another trip to the phone
+- Local-music-only library: **Shuffle all music** clears music-collection bookmarks
+  and starts a fresh shuffled queue at 0:00, combining every album into one continuous
+  queue; automatic advance and Bluetooth next/previous cross album boundaries without
+  another trip to the phone
 - Voice: playback service is a MediaLibraryService — its library tree
   (podcasts / audiobooks / music → shows → episodes) is browseable and
   searchable by Gemini, Android Auto, Wear and Bluetooth, so "play X on

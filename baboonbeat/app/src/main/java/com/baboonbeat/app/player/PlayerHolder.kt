@@ -97,11 +97,72 @@ object PlayerHolder {
         playQueue(context, episodes.map { QueueEntry(it, show) }, startIndex)
     }
 
+    /** Resume a book/album at its own bookmark, or its first unfinished item. */
+    suspend fun resumeShow(context: Context, show: Show): Boolean {
+        val episodes = db.episodeDao().byShowAsc(show.feedUrl)
+        val startIndex = resumeIndex(show.feedUrl, episodes)
+        if (startIndex !in episodes.indices) return false
+        play(context, show, episodes, startIndex)
+        return true
+    }
+
+    /** Resume a partial, then newest unfinished; finished episodes stay out of the queue. */
+    suspend fun resumePodcast(context: Context, show: Show): Boolean {
+        // Finished podcast episodes are hidden and never join automatic playback queues.
+        val episodes = db.episodeDao().byShowDesc(show.feedUrl).filterNot { it.isFinished }
+        if (episodes.isEmpty()) return false
+        val bookmarkedId = bookmarkedEpisodeId(show.feedUrl, episodes)
+        val inProgress = episodes.firstOrNull {
+            it.id == bookmarkedId && it.positionMs > 0 && !it.isFinished
+        } ?: episodes.firstOrNull { it.positionMs > 0 && !it.isFinished }
+        val queue = if (inProgress == null) {
+            episodes
+        } else {
+            val newest = episodes.first()
+            buildList {
+                add(inProgress)
+                if (newest.id != inProgress.id) add(newest)
+                episodes.forEach { ep ->
+                    if (ep.id != inProgress.id && ep.id != newest.id) add(ep)
+                }
+            }
+        }
+        play(context, show, queue, 0)
+        return true
+    }
+
+    /** Resolve the same collection bookmark for the library and chapter-list Resume row. */
+    fun resumeIndex(showId: String, episodes: List<Episode>): Int {
+        if (episodes.isEmpty()) return -1
+        val bookmarkedId = bookmarkedEpisodeId(showId, episodes)
+        val bookmarkedIndex = episodes.indexOfFirst { it.id == bookmarkedId }
+        if (bookmarkedIndex >= 0 && !episodes[bookmarkedIndex].isFinished) return bookmarkedIndex
+        if (bookmarkedIndex >= 0) {
+            val nextUnfinished = (bookmarkedIndex + 1 until episodes.size)
+                .firstOrNull { !episodes[it].isFinished }
+            if (nextUnfinished != null) return nextUnfinished
+        }
+        return episodes.indexOfFirst { !it.isFinished }.takeIf { it >= 0 } ?: 0
+    }
+
+    private fun bookmarkedEpisodeId(showId: String, episodes: List<Episode>): String? {
+        val prefs = queuePrefs
+        return prefs?.getString(showBookmarkKey(showId), null)
+            ?: prefs?.getString(KEY_CURRENT_ID, null)?.takeIf { currentId ->
+                episodes.any { it.id == currentId }
+            }
+    }
+
     /**
      * Play a queue that may span albums. One ExoPlayer queue means automatic
      * advance and Bluetooth next/previous keep working across album boundaries.
      */
-    fun playQueue(context: Context, entries: List<QueueEntry>, startIndex: Int) {
+    fun playQueue(
+        context: Context,
+        entries: List<QueueEntry>,
+        startIndex: Int,
+        resumeSavedPosition: Boolean = true,
+    ) {
         if (entries.isEmpty() || startIndex !in entries.indices) return
         saveQueue(entries, entries[startIndex].episode.id)
 
@@ -130,8 +191,8 @@ object PlayerHolder {
             }
 
             val first = entries[startIndex]
-            val resumeMs = first.episode.positionMs
-            val introMs = first.show.skipIntroSec * 1000L
+            val resumeMs = if (resumeSavedPosition) first.episode.positionMs else 0L
+            val introMs = if (resumeSavedPosition) first.show.skipIntroSec * 1000L else 0L
             p.setMediaItems(items)
             p.setPlaybackSpeed(first.show.speedPreset)
             p.setSkipSilenceEnabled(first.show.skipSilence)
@@ -150,6 +211,18 @@ object PlayerHolder {
         } else {
             request(cur)
         }
+    }
+
+    /** Start a fresh shuffled run: old music-collection bookmarks do not steer it. */
+    fun playShuffledQueue(context: Context, entries: List<QueueEntry>) {
+        if (entries.isEmpty()) return
+        queuePrefs?.edit()?.let { editor ->
+            entries.map { it.show.feedUrl }.distinct().forEach { showId ->
+                editor.remove(showBookmarkKey(showId))
+            }
+            editor.apply()
+        }
+        playQueue(context, entries, 0, resumeSavedPosition = false)
     }
 
     /** Restore the last queue of [expectedKind], including its order and current track. */
@@ -180,6 +253,7 @@ object PlayerHolder {
             ?.putString(KEY_QUEUE_IDS, ids.toString())
             ?.putString(KEY_CURRENT_ID, currentId)
             ?.putString(KEY_QUEUE_KIND, kind)
+            ?.putString(showBookmarkKey(entries.first { it.episode.id == currentId }.show.feedUrl), currentId)
             ?.apply()
     }
 
@@ -280,7 +354,13 @@ object PlayerHolder {
             }
             mediaItem?.let {
                 applyShowPrefs(it)
-                queuePrefs?.edit()?.putString(KEY_CURRENT_ID, it.mediaId)?.apply()
+                queuePrefs?.edit()?.let { editor ->
+                    editor.putString(KEY_CURRENT_ID, it.mediaId)
+                    it.mediaMetadata.extras?.getString("showId")?.let { showId ->
+                        editor.putString(showBookmarkKey(showId), it.mediaId)
+                    }
+                    editor.apply()
+                }
             }
             player?.let { refreshState(it) }
         }
@@ -318,4 +398,7 @@ private const val PREFS_NAME = "playback_queue"
 private const val KEY_QUEUE_IDS = "queue_ids"
 private const val KEY_CURRENT_ID = "current_id"
 private const val KEY_QUEUE_KIND = "queue_kind"
+private const val KEY_SHOW_CURRENT_PREFIX = "show_current:"
 private const val TAG = "PlayerHolder"
+
+private fun showBookmarkKey(showId: String) = KEY_SHOW_CURRENT_PREFIX + showId

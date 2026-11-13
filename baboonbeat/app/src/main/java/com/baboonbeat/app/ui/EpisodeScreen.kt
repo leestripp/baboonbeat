@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.baboonbeat.app.data.KIND_AUDIOBOOK
 import com.baboonbeat.app.data.KIND_MUSIC
+import com.baboonbeat.app.data.KIND_PODCAST
 import com.baboonbeat.app.data.LocalAudiobooks
 import com.baboonbeat.app.player.PlayerHolder
 import java.text.DateFormat
@@ -59,12 +60,16 @@ fun EpisodeScreen(showId: String, vm: LibraryViewModel, onBack: () -> Unit, onPl
     val episodes by remember(showId, asc) {
         if (asc) vm.episodesAsc(showId) else vm.episodes(showId)
     }.collectAsState(initial = emptyList())
+    val visibleEpisodes = if (show?.kind == KIND_PODCAST) {
+        episodes.filterNot { it.isFinished }
+    } else {
+        episodes
+    }
     var refreshing by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var confirmUnsubscribe by remember { mutableStateOf(false) }
-    // Multi-file sources (audiobooks/music): "Resume" jumps to the first unfinished
-    // chapter — the book-level continue lee asked for (2026-10-05).
-    val resumeIndex = if (asc) episodes.indexOfFirst { !it.isFinished } else -1
+    // Multi-file sources use the same per-collection bookmark as the library row.
+    val resumeIndex = if (asc) PlayerHolder.resumeIndex(showId, episodes) else -1
     val hasProgress = episodes.any { it.isFinished || it.positionMs > 0 }
 
     Column(Modifier.fillMaxSize()) {
@@ -113,7 +118,9 @@ fun EpisodeScreen(showId: String, vm: LibraryViewModel, onBack: () -> Unit, onPl
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { playFrom(context, show, episodes, episodes[resumeIndex].id); onPlay() }
+                            .clickable {
+                                vm.resumeCollection(showId) { started -> if (started) onPlay() }
+                            }
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                     ) {
                         Icon(
@@ -140,14 +147,24 @@ fun EpisodeScreen(showId: String, vm: LibraryViewModel, onBack: () -> Unit, onPl
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                 }
             }
-            items(episodes, key = { it.id }) { ep ->
+            if (show?.kind == KIND_PODCAST && episodes.isNotEmpty() && visibleEpisodes.isEmpty()) {
+                item(key = "all-caught-up") {
+                    Text(
+                        "All caught up. Finished episodes are hidden.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(16.dp),
+                    )
+                }
+            }
+            items(visibleEpisodes, key = { it.id }) { ep ->
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
                         // lee (2026-10-04): tap-to-play jumps straight to the full-screen
                         // player — going back is one swipe anyway.
-                        .clickable { playFrom(context, show, episodes, ep.id); onPlay() }
+                        .clickable { playFrom(context, show, visibleEpisodes, ep.id); onPlay() }
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                 ) {
                     Column(Modifier.weight(1f)) {

@@ -94,6 +94,19 @@ final smoke tests only.
   `MediaMetadata.extras` — never hit Room mid-playback to apply them.
 - `MediaItem.mediaId` == `Episode.id` (guid or audio-url fallback). That identity
   is how progress is saved/marked-finished; don't change it casually.
+- Collection rows use `LibraryViewModel.resumeCollection()`. Audiobooks/music go through
+  `PlayerHolder.resumeShow()`: a per-show bookmark in `playback_queue` prefs stores the
+  active episode id, while Room stores its exact position. Use `resumeIndex()` for any
+  collection-level Resume UI so both entry points agree. Podcasts use `resumePodcast()`:
+  resume the bookmarked/newest partial episode, put the newest unfinished episode next
+  in the queue, or start at the newest unfinished episode when no partial exists. Every
+  row's list icon opens manual item selection. Finished podcast episodes must stay
+  hidden/excluded in all three paths: `EpisodeScreen`, `resumePodcast()`, and MediaLibrary
+  browse/search. Feed upserts use `OnConflictStrategy.IGNORE`, so refreshes preserve the
+  finished flag. Podcasts stream; there is no downloaded podcast file-deletion path.
+- Shuffle-all MUST use `playShuffledQueue()`, not plain `playQueue()`: it clears the
+  per-music-show bookmarks and ignores the first track's old position so the new shuffled
+  run starts at 0:00. Normal collection/queue playback keeps its resume position.
 - Podcast discovery = `DirectoryChain` over `PodcastDirectory` impls (data/PodcastDirectory.kt).
   Implementations THROW on any failure (network, bad status, empty results) — that's the
   signal the chain uses to fall through to the next directory. Never return partial/empty

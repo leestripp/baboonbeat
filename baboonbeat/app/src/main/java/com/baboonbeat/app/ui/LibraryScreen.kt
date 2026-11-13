@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Search
@@ -61,6 +62,8 @@ fun LibraryScreen(
     kind: String,
     vm: LibraryViewModel,
     onOpenShow: (String) -> Unit,
+    /** Collection-row tap resumes playback instead of opening the item list. */
+    onResumeShow: ((String) -> Unit)? = null,
     /** Open directory discovery; the flag preselects Music mode. */
     onDiscover: ((music: Boolean) -> Unit)? = null,
     onShuffleAll: (() -> Unit)? = null,
@@ -144,7 +147,10 @@ fun LibraryScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onOpenShow(show.feedUrl) }
+                        .clickable {
+                            if (onResumeShow == null) onOpenShow(show.feedUrl)
+                            else onResumeShow(show.feedUrl)
+                        }
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                 ) {
                     ShowCover(show, Modifier.size(56.dp).clip(MaterialTheme.shapes.medium))
@@ -156,6 +162,18 @@ fun LibraryScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
+                    }
+                    if (onResumeShow != null) {
+                        IconButton(onClick = { onOpenShow(show.feedUrl) }) {
+                            Icon(
+                                Icons.Filled.List,
+                                contentDescription = when (kind) {
+                                    KIND_AUDIOBOOK -> "View chapters"
+                                    KIND_MUSIC -> "View tracks"
+                                    else -> "View episodes"
+                                },
+                            )
+                        }
                     }
                 }
             }

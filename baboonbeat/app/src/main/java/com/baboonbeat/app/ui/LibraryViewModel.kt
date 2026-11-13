@@ -85,7 +85,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     fun shuffleAllMusic(onDone: (Boolean) -> Unit = {}) {
         viewModelScope.launch {
             val queue = localMusicQueue().shuffled()
-            if (queue.isNotEmpty()) PlayerHolder.playQueue(getApplication(), queue, 0)
+            if (queue.isNotEmpty()) PlayerHolder.playShuffledQueue(getApplication(), queue)
             onDone(queue.isNotEmpty())
         }
     }
@@ -94,6 +94,19 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     fun resumeLastMusic(onDone: (Boolean) -> Unit = {}) {
         viewModelScope.launch {
             onDone(PlayerHolder.resumeLast(getApplication(), KIND_MUSIC))
+        }
+    }
+
+    /** Collection-row taps use the resume rule for their media kind. */
+    fun resumeCollection(showId: String, onDone: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val show = repo.db.showDao().byId(showId)
+            val started = if (show == null) false else when (show.kind) {
+                KIND_AUDIOBOOK, KIND_MUSIC -> PlayerHolder.resumeShow(getApplication(), show)
+                KIND_PODCAST -> PlayerHolder.resumePodcast(getApplication(), show)
+                else -> false
+            }
+            onDone(started)
         }
     }
 

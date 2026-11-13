@@ -97,6 +97,11 @@ plan is platform work, not Assistant-specific work.
 ## Phase 3 — Audiobooks
 - [x] Local-folder import: folder of mp3s = ONE show, chapters as episodes (ascending order) — works for audiobooks AND music albums
 - [x] Dev loop: adb push to /sdcard/Music/{audio-books,albums} + pm grant READ_MEDIA_AUDIO (no root)
+- [x] One-tap collection resume: audiobook/album rows remember the active chapter/track
+      independently and resume its saved position; list icon retains manual item selection
+- [x] Podcast show resume: partially played episode first, newest unfinished episode next;
+      if no partial exists, start at the newest unfinished. Finished podcast episodes are
+      hidden from episode lists, playback queues, and media search
 - [x] SAF folder picker (folder icon on Audiobooks/Music tabs) for on-device import
 - [ ] Internet Archive advanced-search browser (e.g. sci-fi audiobook collections) (local import done 2026-10-03)
 - [x] Local folder import: one folder = one book (Show, kind=AUDIOBOOK), one mp3 = one chapter
@@ -113,6 +118,7 @@ plan is platform work, not Assistant-specific work.
 - [ ] Bookmark support (custom named positions inside long books)
 
 ## Phase 4 — Music
+- [x] Shuffle starts a fresh run at 0:00 and clears old music-collection bookmarks
 - [ ] Reuse the LocalAudiobooks importer shape: one folder = one album (one item), tracks in
       order. Same Show/Episode model, kind=MUSIC — user confirmed albums should group like books.
 

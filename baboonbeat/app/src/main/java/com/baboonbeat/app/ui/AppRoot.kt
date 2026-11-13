@@ -38,6 +38,12 @@ fun AppRoot(vm: LibraryViewModel) {
     val playerState by PlayerHolder.state.collectWithLifecycle()
     val backStackEntry by nav.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+    val resumeCollection: (String) -> Unit = { showId ->
+        vm.resumeCollection(showId) { started ->
+            if (started) nav.navigate("player")
+            else nav.navigate("show/${android.net.Uri.encode(showId)}")
+        }
+    }
 
     Scaffold(
         bottomBar = {
@@ -69,6 +75,7 @@ fun AppRoot(vm: LibraryViewModel) {
                 LibraryScreen(
                     KIND_PODCAST, vm,
                     onOpenShow = { nav.navigate("show/${android.net.Uri.encode(it)}") },
+                    onResumeShow = resumeCollection,
                     onDiscover = { nav.navigate("discover?music=false") },
                 )
             }
@@ -84,12 +91,14 @@ fun AppRoot(vm: LibraryViewModel) {
                 LibraryScreen(
                     KIND_AUDIOBOOK, vm,
                     onOpenShow = { nav.navigate("show/${android.net.Uri.encode(it)}") },
+                    onResumeShow = resumeCollection,
                 )
             }
             composable("music") {
                 LibraryScreen(
                     KIND_MUSIC, vm,
                     onOpenShow = { nav.navigate("show/${android.net.Uri.encode(it)}") },
+                    onResumeShow = resumeCollection,
                     onShuffleAll = {
                         vm.shuffleAllMusic { started -> if (started) nav.navigate("player") }
                     },

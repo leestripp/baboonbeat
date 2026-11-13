@@ -180,7 +180,7 @@ class PlaybackService : MediaLibraryService() {
                 else -> {
                     val show = db.showDao().byId(parentId)
                     val eps = if (show?.kind == KIND_PODCAST) {
-                        db.episodeDao().byShowDesc(parentId)
+                        db.episodeDao().byShowDesc(parentId).filterNot { it.isFinished }
                     } else {
                         db.episodeDao().byShowAsc(parentId)
                     }
@@ -228,7 +228,10 @@ class PlaybackService : MediaLibraryService() {
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = future {
             val q = query.trim()
             // Episodes first (they're what starts playback), then matching shows as browsable.
-            val eps = db.episodeDao().searchByTitle(q).map { playableItem(it, db.showDao().byId(it.showId)) }
+            val eps = db.episodeDao().searchByTitle(q).mapNotNull { ep ->
+                val show = db.showDao().byId(ep.showId)
+                if (show?.kind == KIND_PODCAST && ep.isFinished) null else playableItem(ep, show)
+            }
             val shows = db.showDao().searchByTitle(q).map { browsableItem(it.feedUrl, it.title, it.author, it.imageUrl) }
             LibraryResult.ofItemList(ImmutableList.copyOf(eps + shows), params)
         }
