@@ -14,8 +14,7 @@ per-source presets (speed, silence skipping, intro skip) that remember
 themselves. No accounts, no sync server, no bloat — a single-user app built
 for one-handed, outdoors, eyes-off use.
 
-**Version 0.1.0** — early days, but it plays, remembers positions and survives
-the walk. See [Plan.md](Plan.md) for the roadmap.
+**Version 0.10.0** — see [Plan.md](Plan.md) for the roadmap.
 
 ## Features
 
@@ -24,6 +23,13 @@ the walk. See [Plan.md](Plan.md) for the roadmap.
   chart across online directories (Apple Podcasts, gpodder.net) with automatic
   fallback — if one directory is down the next answers, and the app tells you
   which one served the results
+- **Play or browse** — tap a show title or **Play** to resume. **Episodes**
+  opens the list from the library or Now Playing. Tap **Player** to return
+  without interrupting playback.
+- **Catch up** — finished podcasts stay hidden. Long-press an episode to mark
+  it and all older episodes in that show as listened, with a count and Undo.
+- **Replay** — restart an audiobook or album from its menu, or tap the first
+  item of a completed collection to listen again.
 - **Audiobooks & music** — a folder of MP3s is one book/album, chapters as
   episodes in order; import via SAF folder picker or drop files in
   `/sdcard/Music/audio-books|albums` (auto-scanned). Music is local audio only:
@@ -67,7 +73,7 @@ BaboonBeat/
 ├── README.md     ← this file
 ├── Plan.md       ← roadmap and phase status
 ├── AGENTS.md     ← dev-loop commands, architecture rules, gotchas (agent + human guide)
-├── icon-192.png  ← project avatar (from the launcher icon vector)
+├── icon-192.png  ← project avatar (from the baboon launcher artwork)
 ├── baboonbeat/   ← the Android app (Gradle project)
 │   └── README.md ← app-level detail (stack, sources, features)
 └── media/        ← local test content (gitignored)

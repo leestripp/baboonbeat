@@ -2,20 +2,23 @@ package com.baboonbeat.app.player
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
-import android.os.Bundle
 import android.util.Log
 import androidx.media3.common.MediaItem
-import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.baboonbeat.app.data.BaboonDb
 import com.baboonbeat.app.data.Episode
+import com.baboonbeat.app.data.KIND_PODCAST
 import com.baboonbeat.app.data.KIND_MUSIC
+import com.baboonbeat.app.data.PodcastProgress
 import com.baboonbeat.app.data.Show
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -24,13 +27,12 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONException
 
-data class QueueEntry(val episode: Episode, val show: Show)
-
 /**
  * Process-wide handle to the service-owned ExoPlayer, plus the UI state flow.
  * Personal app, single user, single player — the singleton pattern keeps the
  * Compose UI trivially simple and synchronous.
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 object PlayerHolder {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -39,6 +41,22 @@ object PlayerHolder {
 
     private var player: ExoPlayer? = null
     private var queuePrefs: android.content.SharedPreferences? = null
+    private var ticker: Job? = null
+    private val progress = Mutex()
+
+    // Room suspends off the main thread. Enqueue writes in player callback order,
+    // including the final tick, completion, and any immediate replay.
+    private fun writeProgress(block: suspend () -> Unit) {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { progress.withLock { block() } }
+    }
+
+    private fun savePosition(p: ExoPlayer) {
+        val item = p.currentMediaItem ?: return
+        if (p.playbackState == Player.STATE_ENDED || p.playbackState == Player.STATE_IDLE) return
+        val position = p.currentPosition.coerceAtLeast(0)
+        val replaying = p.isPlaying && item.mediaMetadata.extras?.getString("kind") != KIND_PODCAST
+        writeProgress { db.episodeDao().updatePosition(item.mediaId, position, replaying) }
+    }
 
     /** Set when play() runs before the service-owned ExoPlayer exists; replayed by attach(). */
     private var pendingPlay: (() -> Unit)? = null
@@ -54,6 +72,7 @@ object PlayerHolder {
         val speed: Float = 1f,
         val skipSilence: Boolean = false,
         val showId: String? = null,
+        val kind: String? = null,
     )
 
     val state = MutableStateFlow(UiState())
@@ -69,81 +88,77 @@ object PlayerHolder {
         refreshState(p)
         pendingPlay?.let { it() }
         pendingPlay = null
-        scope.launch {
+        ticker?.cancel()
+        ticker = scope.launch {
             while (isActive) {
                 delay(1000)
-                player?.let { cur ->
-                    if (cur.isPlaying) {
-                        state.update { it.copy(positionMs = cur.currentPosition.coerceAtLeast(0)) }
-                        cur.currentMediaItem?.mediaId?.let { id ->
-                            val pos = cur.currentPosition
-                            scope.launch(Dispatchers.IO) { db.episodeDao().updatePosition(id, pos) }
-                        }
-                    }
+                if (p.isPlaying) {
+                    state.update { it.copy(positionMs = p.currentPosition.coerceAtLeast(0)) }
+                    savePosition(p)
                 }
             }
         }
     }
 
     fun detach() {
+        ticker?.cancel()
+        ticker = null
+        player?.let(::savePosition)
         player?.removeListener(listener)
         player = null
         pendingPlay = null
         state.update { UiState() }
     }
 
-    /** Load one show as a queue starting at [startIndex]; resumes saved position. */
-    fun play(context: Context, show: Show, episodes: List<Episode>, startIndex: Int) {
-        playQueue(context, episodes.map { QueueEntry(it, show) }, startIndex)
+    /** Re-read after pending completion writes, even for a tap on an old list row. */
+    suspend fun select(context: Context, show: Show, episodeId: String): Boolean {
+        val episodes = progress.withLock {
+            if (show.kind == KIND_PODCAST) db.episodeDao().byShowDesc(show.feedUrl)
+            else db.episodeDao().byShowAsc(show.feedUrl)
+        }
+        val selected = episodes.firstOrNull { it.id == episodeId } ?: return false
+        if (show.kind != KIND_PODCAST && selected == episodes.first() && episodes.all { it.isFinished }) {
+            return restart(context, show)
+        }
+        val queue = selectionQueue(show.kind, episodes, selected)
+        val index = queue.indexOf(selected)
+        if (index < 0) return false
+        playQueue(context, queue.map { QueueEntry(it, show) }, index)
+        return true
+    }
+
+    suspend fun restart(context: Context, show: Show): Boolean {
+        if (show.kind == KIND_PODCAST) return false
+        if (state.value.showId == show.feedUrl) stop()
+        val episodes = progress.withLock {
+            db.episodeDao().resetProgress(show.feedUrl)
+            db.episodeDao().byShowAsc(show.feedUrl)
+        }
+        if (episodes.isEmpty()) return false
+        playQueue(context, episodes.map { QueueEntry(it, show) }, 0, resumeSavedPosition = false)
+        return true
     }
 
     /** Resume a book/album at its own bookmark, or its first unfinished item. */
     suspend fun resumeShow(context: Context, show: Show): Boolean {
-        val episodes = db.episodeDao().byShowAsc(show.feedUrl)
+        val episodes = progress.withLock { db.episodeDao().byShowAsc(show.feedUrl) }
         val startIndex = resumeIndex(show.feedUrl, episodes)
         if (startIndex !in episodes.indices) return false
-        play(context, show, episodes, startIndex)
+        val queue = episodes.filterNot { it.isFinished }
+        playQueue(context, queue.map { QueueEntry(it, show) }, queue.indexOf(episodes[startIndex]))
         return true
     }
 
-    /** Resume a partial, then newest unfinished; finished episodes stay out of the queue. */
     suspend fun resumePodcast(context: Context, show: Show): Boolean {
-        // Finished podcast episodes are hidden and never join automatic playback queues.
-        val episodes = db.episodeDao().byShowDesc(show.feedUrl).filterNot { it.isFinished }
-        if (episodes.isEmpty()) return false
-        val bookmarkedId = bookmarkedEpisodeId(show.feedUrl, episodes)
-        val inProgress = episodes.firstOrNull {
-            it.id == bookmarkedId && it.positionMs > 0 && !it.isFinished
-        } ?: episodes.firstOrNull { it.positionMs > 0 && !it.isFinished }
-        val queue = if (inProgress == null) {
-            episodes
-        } else {
-            val newest = episodes.first()
-            buildList {
-                add(inProgress)
-                if (newest.id != inProgress.id) add(newest)
-                episodes.forEach { ep ->
-                    if (ep.id != inProgress.id && ep.id != newest.id) add(ep)
-                }
-            }
-        }
-        play(context, show, queue, 0)
+        val episodes = progress.withLock { db.episodeDao().byShowDesc(show.feedUrl) }
+        val queue = podcastQueue(episodes, bookmarkedEpisodeId(show.feedUrl, episodes))
+        if (queue.isEmpty()) return false
+        playQueue(context, queue.map { QueueEntry(it, show) }, 0)
         return true
     }
 
-    /** Resolve the same collection bookmark for the library and chapter-list Resume row. */
-    fun resumeIndex(showId: String, episodes: List<Episode>): Int {
-        if (episodes.isEmpty()) return -1
-        val bookmarkedId = bookmarkedEpisodeId(showId, episodes)
-        val bookmarkedIndex = episodes.indexOfFirst { it.id == bookmarkedId }
-        if (bookmarkedIndex >= 0 && !episodes[bookmarkedIndex].isFinished) return bookmarkedIndex
-        if (bookmarkedIndex >= 0) {
-            val nextUnfinished = (bookmarkedIndex + 1 until episodes.size)
-                .firstOrNull { !episodes[it].isFinished }
-            if (nextUnfinished != null) return nextUnfinished
-        }
-        return episodes.indexOfFirst { !it.isFinished }.takeIf { it >= 0 } ?: 0
-    }
+    fun resumeIndex(showId: String, episodes: List<Episode>): Int =
+        collectionIndex(episodes, bookmarkedEpisodeId(showId, episodes))
 
     private fun bookmarkedEpisodeId(showId: String, episodes: List<Episode>): String? {
         val prefs = queuePrefs
@@ -157,46 +172,23 @@ object PlayerHolder {
      * Play a queue that may span albums. One ExoPlayer queue means automatic
      * advance and Bluetooth next/previous keep working across album boundaries.
      */
-    fun playQueue(
+    private fun playQueue(
         context: Context,
         entries: List<QueueEntry>,
         startIndex: Int,
         resumeSavedPosition: Boolean = true,
+        freshTracks: Boolean = false,
     ) {
         if (entries.isEmpty() || startIndex !in entries.indices) return
-        saveQueue(entries, entries[startIndex].episode.id)
+        saveQueue(entries, entries[startIndex].episode.id, freshTracks)
 
         val request: (ExoPlayer) -> Unit = { p ->
-            val items = entries.map { entry ->
-                val ep = entry.episode
-                val show = entry.show
-                val art = ep.imageUrl ?: show.imageUrl
-                MediaItem.Builder()
-                    .setMediaId(ep.id)
-                    .setUri(Uri.parse(ep.localPath ?: ep.audioUrl))
-                    .setMediaMetadata(
-                        MediaMetadata.Builder()
-                            .setTitle(ep.title)
-                            .setArtist(show.title)
-                            .setArtworkUri(art?.let(Uri::parse))
-                            .setExtras(Bundle().apply {
-                                putString("showId", show.feedUrl)
-                                putFloat("speed", show.speedPreset)
-                                putBoolean("skipSilence", show.skipSilence)
-                                putInt("skipIntro", show.skipIntroSec)
-                            })
-                            .build()
-                    )
-                    .build()
+            val items = entries.mapIndexed { index, entry ->
+                entry.mediaItem(resumeSavedPosition && (!freshTracks || index == startIndex))
             }
-
-            val first = entries[startIndex]
-            val resumeMs = if (resumeSavedPosition) first.episode.positionMs else 0L
-            val introMs = if (resumeSavedPosition) first.show.skipIntroSec * 1000L else 0L
-            p.setMediaItems(items)
-            p.setPlaybackSpeed(first.show.speedPreset)
-            p.setSkipSilenceEnabled(first.show.skipSilence)
-            p.seekTo(startIndex, if (resumeMs > 0) resumeMs else introMs)
+            // A single replacement avoids briefly bookmarking or saving position 0
+            // on the first item when resuming a later chapter.
+            p.setMediaItems(items, startIndex, entries[startIndex].startMs(resumeSavedPosition))
             p.prepare()
             p.playWhenReady = true
             refreshState(p)
@@ -222,7 +214,7 @@ object PlayerHolder {
             }
             editor.apply()
         }
-        playQueue(context, entries, 0, resumeSavedPosition = false)
+        playQueue(context, entries, 0, resumeSavedPosition = false, freshTracks = true)
     }
 
     /** Restore the last queue of [expectedKind], including its order and current track. */
@@ -232,24 +224,32 @@ object PlayerHolder {
         val ids = savedQueueIds(prefs)
         if (ids.isEmpty()) return false
 
-        val entries = ids.mapNotNull { id ->
-            val ep = db.episodeDao().episodeById(id) ?: return@mapNotNull null
-            val show = db.showDao().byId(ep.showId) ?: return@mapNotNull null
-            if (show.kind == expectedKind) QueueEntry(ep, show) else null
+        val freshTracks = prefs.getBoolean(KEY_FRESH_TRACKS, false)
+        val entries = progress.withLock {
+            val shows = db.showDao().byKind(expectedKind).associateBy { it.feedUrl }
+            val episodes = shows.keys.flatMap { db.episodeDao().byShowAsc(it) }.associateBy { it.id }
+            ids.mapNotNull { id ->
+                val ep = episodes[id] ?: return@mapNotNull null
+                QueueEntry(ep, shows.getValue(ep.showId))
+            }
         }
         if (entries.isEmpty()) return false
 
         val currentId = prefs.getString(KEY_CURRENT_ID, null)
-        val startIndex = entries.indexOfFirst { it.episode.id == currentId }.takeIf { it >= 0 } ?: 0
-        playQueue(context, entries, startIndex)
+        val current = entries.indexOfFirst { it.episode.id == currentId }.coerceAtLeast(0)
+        val startIndex = (current until entries.size).firstOrNull { !entries[it].episode.isFinished }
+            ?: return false
+        val queue = if (freshTracks) entries else entries.filterNot { it.episode.isFinished }
+        playQueue(context, queue, queue.indexOf(entries[startIndex]), freshTracks = freshTracks)
         return true
     }
 
-    private fun saveQueue(entries: List<QueueEntry>, currentId: String) {
+    private fun saveQueue(entries: List<QueueEntry>, currentId: String, freshTracks: Boolean) {
         val ids = JSONArray()
         entries.forEach { ids.put(it.episode.id) }
         val kind = entries.map { it.show.kind }.distinct().singleOrNull() ?: "MIXED"
         queuePrefs?.edit()
+            ?.putBoolean(KEY_FRESH_TRACKS, freshTracks)
             ?.putString(KEY_QUEUE_IDS, ids.toString())
             ?.putString(KEY_CURRENT_ID, currentId)
             ?.putString(KEY_QUEUE_KIND, kind)
@@ -270,15 +270,23 @@ object PlayerHolder {
 
     /** Stop entirely (e.g. after unsubscribing the show that's playing). */
     fun stop() {
+        pendingPlay = null
         player?.stop()
+        player?.clearMediaItems()
     }
 
     fun togglePlayPause() {
-        player?.let { if (it.isPlaying) it.pause() else it.play() }
+        player?.let { p ->
+            if (p.playbackState == Player.STATE_ENDED) p.seekToDefaultPosition()
+            if (p.isPlaying) p.pause() else p.play()
+        }
     }
 
     fun seekBy(deltaMs: Long) {
-        player?.let { it.seekTo((it.currentPosition + deltaMs).coerceIn(0, it.duration.coerceAtLeast(0))) }
+        player?.let { p ->
+            val target = (p.currentPosition + deltaMs).coerceAtLeast(0)
+            p.seekTo(if (p.duration > 0) target.coerceAtMost(p.duration) else target)
+        }
     }
 
     fun seekToFraction(fraction: Float) {
@@ -342,18 +350,77 @@ object PlayerHolder {
                 speed = p.playbackParameters.speed,
                 skipSilence = p.skipSilenceEnabled,
                 showId = meta?.extras?.getString("showId"),
+                kind = meta?.extras?.getString("kind"),
             )
         }
     }
 
-    private val listener = object : Player.Listener {
-        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            val prev = state.value.mediaId
-            if (prev != null && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
-                scope.launch(Dispatchers.IO) { db.episodeDao().markFinished(prev) }
+    fun finishPodcast(id: String) {
+        writeProgress { db.episodeDao().markFinished(id) }
+        removePodcasts(setOf(id))
+    }
+
+    suspend fun finishPodcasts(showId: String, ids: Set<String>): List<PodcastProgress> =
+        progress.withLock {
+            val previous = db.episodeDao().finishPodcasts(showId, ids)
+            removePodcasts(previous.mapTo(mutableSetOf()) { it.id })
+            previous
+        }
+
+    fun undoFinishPodcasts(previous: List<PodcastProgress>) {
+        writeProgress { db.episodeDao().updatePodcastProgress(previous) }
+    }
+
+    private fun removePodcasts(ids: Set<String>) {
+        val p = player ?: return
+        // A resumed partial can be at the front, separate from the older tail.
+        // Remove whole runs from the end so we never play through deleted rows.
+        var end = p.mediaItemCount
+        while (end > 0) {
+            var start = end
+            while (start > 0 && p.getMediaItemAt(start - 1).mediaId in ids) start--
+            if (start == end) {
+                end--
+                continue
             }
+            // Removing the last active item can otherwise report ENDED for
+            // the previous item, even when it was skipped.
+            if (end == p.mediaItemCount && p.currentMediaItemIndex >= start) {
+                stop()
+                return
+            }
+            p.removeMediaItems(start, end)
+            end = start
+        }
+    }
+
+    private fun completed(item: MediaItem) {
+        writeProgress { db.episodeDao().markFinished(item.mediaId) }
+        if (item.mediaMetadata.extras?.getString("kind") == KIND_PODCAST) {
+            // Let Media3 finish dispatching the transition before editing its queue.
+            scope.launch { removePodcasts(setOf(item.mediaId)) }
+        }
+    }
+
+    private val listener = object : Player.Listener {
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int,
+        ) {
+            if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION &&
+                oldPosition.mediaItemIndex != newPosition.mediaItemIndex
+            ) {
+                oldPosition.mediaItem?.let(::completed)
+            }
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            // A one-item queue and the final item never transition to another item.
+            if (playbackState == Player.STATE_ENDED) player?.currentMediaItem?.let(::completed)
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             mediaItem?.let {
-                applyShowPrefs(it)
+                applyShowPrefs(it, reason)
                 queuePrefs?.edit()?.let { editor ->
                     editor.putString(KEY_CURRENT_ID, it.mediaId)
                     it.mediaMetadata.extras?.getString("showId")?.let { showId ->
@@ -371,30 +438,38 @@ object PlayerHolder {
                     Player.EVENT_PLAYBACK_STATE_CHANGED,
                     Player.EVENT_IS_PLAYING_CHANGED,
                     Player.EVENT_PLAYBACK_PARAMETERS_CHANGED,
+                    Player.EVENT_POSITION_DISCONTINUITY,
+                    Player.EVENT_MEDIA_ITEM_TRANSITION,
                 )
             ) {
                 refreshState(exo)
-                val id = exo.currentMediaItem?.mediaId
-                if (id != null) {
-                    val pos = exo.currentPosition
-                    scope.launch(Dispatchers.IO) { db.episodeDao().updatePosition(id, pos) }
-                }
+                savePosition(exo)
             }
         }
     }
 
     /** Per-show playback prefs ride along in the MediaItem extras — no DB hit mid-walk. */
-    private fun applyShowPrefs(item: MediaItem) {
+    private fun applyShowPrefs(item: MediaItem, reason: Int) {
         val p = player ?: return
         val ex = item.mediaMetadata.extras ?: return
-        p.setPlaybackSpeed(ex.getFloat("speed", 1f))
-        p.setSkipSilenceEnabled(ex.getBoolean("skipSilence", false))
-        val introMs = ex.getInt("skipIntro", 0) * 1000L
-        if (introMs > 0 && p.currentPosition < 500) p.seekTo(introMs)
+        // Stay with the current controls across chapters, including changes
+        // made since this queue was created.
+        if (state.value.showId != ex.getString("showId") ||
+            reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED
+        ) {
+            p.setPlaybackSpeed(ex.getFloat("speed", 1f))
+            p.setSkipSilenceEnabled(ex.getBoolean("skipSilence", false))
+        }
+        val startMs = ex.getLong("startMs")
+        // A gapless auto-transition may already be a few milliseconds into the item.
+        if (startMs > 0 && (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || p.currentPosition == 0L)) {
+            p.seekTo(startMs)
+        }
     }
 }
 
 private const val PREFS_NAME = "playback_queue"
+private const val KEY_FRESH_TRACKS = "fresh_tracks"
 private const val KEY_QUEUE_IDS = "queue_ids"
 private const val KEY_CURRENT_ID = "current_id"
 private const val KEY_QUEUE_KIND = "queue_kind"

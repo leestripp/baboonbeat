@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.filled.Forward30
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -45,22 +46,47 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.baboonbeat.app.data.KIND_PODCAST
 import com.baboonbeat.app.player.PlayerHolder
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NowPlayingScreen(onBack: () -> Unit) {
+fun NowPlayingScreen(onBack: () -> Unit, onEpisodes: (String) -> Unit) {
     val state by PlayerHolder.state.collectWithLifecycle()
+
+    var confirmFinish by remember(state.mediaId) { mutableStateOf(false) }
+    if (confirmFinish) {
+        FinishPodcastDialog(state.title, { confirmFinish = false }) {
+            state.mediaId?.let(PlayerHolder::finishPodcast)
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Text("Now Playing") },
+            title = { Text("Now Playing", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            actions = {
+                if (state.kind == KIND_PODCAST) {
+                    state.showId?.let { id ->
+                        PlayerNavigationButton("Episodes") { onEpisodes(id) }
+                    }
+                    IconButton(onClick = { confirmFinish = true }) {
+                        Icon(Icons.Outlined.CheckCircle, contentDescription = "Mark as finished")
+                    }
+                }
+            },
             navigationIcon = {
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                 }
             },
         )
+
+        if (state.mediaId == null) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                OutlinedButton(onClick = onBack) { Text("Back to library") }
+            }
+            return@Column
+        }
 
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,

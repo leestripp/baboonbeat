@@ -135,7 +135,7 @@ plan is platform work, not Assistant-specific work.
 
 ## Phase 6 — Release polish
 
-- [ ] Proper adaptive launcher icon (current: simple vector placeholder)
+- [x] Adaptive launcher icon with the baboon in lime headphones and a monochrome themed icon
 - [ ] R8 minify + release build, signed with lee's keystore
 - [ ] Physical-phone smoke test (Motorola edge 30 via adb)
 

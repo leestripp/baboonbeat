@@ -14,13 +14,12 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
+import androidx.media3.session.SessionError
 import com.baboonbeat.app.BaboonApp
 import com.baboonbeat.app.MainActivity
-import com.baboonbeat.app.data.Episode
 import com.baboonbeat.app.data.KIND_AUDIOBOOK
 import com.baboonbeat.app.data.KIND_MUSIC
 import com.baboonbeat.app.data.KIND_PODCAST
-import com.baboonbeat.app.data.Show
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
@@ -36,6 +35,7 @@ import kotlinx.coroutines.launch
  * (root → kinds → shows → episodes). That tree is what lets Gemini, Android
  * Auto, Wear etc. resolve "play X on BaboonBeat" by name.
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class PlaybackService : MediaLibraryService() {
 
     private var session: MediaLibrarySession? = null
@@ -56,7 +56,7 @@ class PlaybackService : MediaLibraryService() {
         startForeground(
             NOTIFICATION_ID,
             Notification.Builder(this, CHANNEL_ID)
-                .setSmallIcon(com.baboonbeat.app.R.drawable.ic_launcher)
+                .setSmallIcon(com.baboonbeat.app.R.drawable.ic_headphones)
                 .setContentTitle("BaboonBeat")
                 .setContentIntent(
                     PendingIntent.getActivity(
@@ -95,6 +95,8 @@ class PlaybackService : MediaLibraryService() {
         PlayerHolder.detach()
         session?.release()
         session = null
+        player?.release()
+        player = null
         super.onDestroy()
     }
 
@@ -123,21 +125,11 @@ class PlaybackService : MediaLibraryService() {
             )
             .build()
 
-    private fun playableItem(ep: Episode, show: Show?): MediaItem {
-        val image = ep.imageUrl ?: show?.imageUrl
-        return MediaItem.Builder()
-            .setMediaId(ep.id)
-            .setUri(ep.localPath ?: ep.audioUrl)
-            .setMediaMetadata(
-                MediaMetadata.Builder()
-                    .setTitle(ep.title)
-                    .setArtist(show?.title)
-                    .setArtworkUri(image?.let(Uri::parse))
-                    .setIsBrowsable(false)
-                    .setIsPlayable(true)
-                    .build()
-            )
-            .build()
+    private suspend fun resolveItem(id: String): MediaItem? {
+        val ep = db.episodeDao().episodeById(id) ?: return null
+        val show = db.showDao().byId(ep.showId) ?: return null
+        if (show.kind == KIND_PODCAST && ep.isFinished) return null
+        return QueueEntry(ep, show).mediaItem()
     }
 
     private fun <T> future(block: suspend () -> T): ListenableFuture<T> {
@@ -184,7 +176,7 @@ class PlaybackService : MediaLibraryService() {
                     } else {
                         db.episodeDao().byShowAsc(parentId)
                     }
-                    eps.map { playableItem(it, show) }
+                    if (show == null) emptyList() else eps.map { QueueEntry(it, show).mediaItem() }
                 }
             }
             LibraryResult.ofItemList(ImmutableList.copyOf(items), params)
@@ -199,12 +191,12 @@ class PlaybackService : MediaLibraryService() {
                 mediaId == ROOT_ID -> LibraryResult.ofItem(browsableItem(ROOT_ID, "BaboonBeat"), null)
                 mediaId.startsWith("kind:") -> LibraryResult.ofItem(kindItem(mediaId.removePrefix("kind:")), null)
                 else -> {
-                    val ep = db.episodeDao().episodeById(mediaId)
-                    if (ep != null) {
-                        LibraryResult.ofItem(playableItem(ep, db.showDao().byId(ep.showId)), null)
+                    val item = resolveItem(mediaId)
+                    if (item != null) {
+                        LibraryResult.ofItem(item, null)
                     } else {
                         db.showDao().byId(mediaId)?.let { LibraryResult.ofItem(browsableItem(it.feedUrl, it.title, it.author, it.imageUrl), null) }
-                            ?: LibraryResult.ofError(LibraryResult.RESULT_ERROR_BAD_VALUE)
+                            ?: LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
                     }
                 }
             }
@@ -229,8 +221,7 @@ class PlaybackService : MediaLibraryService() {
             val q = query.trim()
             // Episodes first (they're what starts playback), then matching shows as browsable.
             val eps = db.episodeDao().searchByTitle(q).mapNotNull { ep ->
-                val show = db.showDao().byId(ep.showId)
-                if (show?.kind == KIND_PODCAST && ep.isFinished) null else playableItem(ep, show)
+                db.showDao().byId(ep.showId)?.let { QueueEntry(ep, it).mediaItem() }
             }
             val shows = db.showDao().searchByTitle(q).map { browsableItem(it.feedUrl, it.title, it.author, it.imageUrl) }
             LibraryResult.ofItemList(ImmutableList.copyOf(eps + shows), params)
@@ -246,21 +237,9 @@ class PlaybackService : MediaLibraryService() {
             controller: MediaSession.ControllerInfo,
             mediaItems: List<MediaItem>,
         ): ListenableFuture<List<MediaItem>> = future {
-            mediaItems.map { item ->
-                if (item.localConfiguration != null) {
-                    item
-                } else {
-                    db.episodeDao().episodeById(item.mediaId)?.let { ep ->
-                        val show = db.showDao().byId(ep.showId)
-                        if (item == mediaItems.first()) {
-                            // Voice path gets the same per-source settings as the UI path.
-                            player?.setPlaybackSpeed(show?.speedPreset ?: 1.0f)
-                            player?.setSkipSilenceEnabled(show?.skipSilence ?: false)
-                        }
-                        playableItem(ep, show)
-                    } ?: item
-                }
-            }
+            // Even a controller with a cached URI must respect completion.
+            // PlayerHolder applies the metadata on the player's main thread.
+            mediaItems.mapNotNull { resolveItem(it.mediaId) }
         }
     }
 

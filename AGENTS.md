@@ -25,6 +25,13 @@ BaboonBeat/
 - **Build**: `cd baboonbeat && JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ./gradlew :app:assembleDebug`
   - Default java is 21 in this shell; JAVA_HOME pins it. Incremental build ~15s.
 - APK: `baboonbeat/app/build/outputs/apk/debug/app-debug.apk`
+- Motorola updates since 0.7.0 use the **BaboonBeat signing key** in the project
+  vault. The Gradle debug APK alone uses a different key. Re-sign a copy with
+  `apksigner` using the vault's
+  base64 PKCS12, alias and password in memory. Verify the certificate SHA-256
+  `4fe81b7fcd25c631a9345d9f3d86177d412c9a7a024a846b6f83aca7113cd5f0`
+  before installing with `adb install -r`. Keep secrets out of logs and files.
+  Never uninstall to work around a key mismatch without explicit permission.
 - adb: `~/Android/Sdk/platform-tools/adb` — NOT on PATH.
 - Host shell is `sh`, not bash: **no brace expansion** in `mkdir -p a/{b,c}`;
   plain `<<'EOF'` heredocs work fine. Prefer heredocs over `bash -c '...'` nesting
@@ -100,7 +107,8 @@ final smoke tests only.
   collection-level Resume UI so both entry points agree. Podcasts use `resumePodcast()`:
   resume the bookmarked/newest partial episode, put the newest unfinished episode next
   in the queue, or start at the newest unfinished episode when no partial exists. Every
-  row's list icon opens manual item selection. Finished podcast episodes must stay
+  row offers manual selection via Episodes for podcasts or the list icon for
+  books and music. Finished podcast episodes must stay
   hidden/excluded in all three paths: `EpisodeScreen`, `resumePodcast()`, and MediaLibrary
   browse/search. Feed upserts use `OnConflictStrategy.IGNORE`, so refreshes preserve the
   finished flag. Podcasts stream; there is no downloaded podcast file-deletion path.

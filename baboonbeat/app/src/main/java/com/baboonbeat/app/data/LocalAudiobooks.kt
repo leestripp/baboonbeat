@@ -67,7 +67,7 @@ object LocalAudiobooks {
         return imported
     }
 
-    suspend fun importTree(context: Context, db: BaboonDb, treeUri: Uri): Int {
+    suspend fun importTree(context: Context, db: BaboonDb, treeUri: Uri, kind: String): Int {
         context.contentResolver.takePersistableUriPermission(
             treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         val root = DocumentFile.fromTreeUri(context, treeUri) ?: return 0
@@ -83,7 +83,7 @@ object LocalAudiobooks {
                 .sortedBy { trackNumber(it.name ?: "") }
             if (files.isNotEmpty()) {
                 importFolder(db, folder.name ?: "Local", files.map { it.uri.toString() },
-                    KIND_AUDIOBOOK, "Chapter")
+                    kind, if (kind == KIND_MUSIC) "Track" else "Chapter")
                 imported++
             }
         }

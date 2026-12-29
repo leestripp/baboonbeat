@@ -17,15 +17,29 @@ A podcast, audiobook and music player for Android, tuned for long walks.
   its own speed, silence-skip and intro-skip settings (e.g. 1.5x with a
   90-second intro skip)
 - **Silence skipping** per show (ExoPlayer skip-silence)
-- Resume memory: every episode remembers its exact position (saved every second,
-  survives app kills); finished episodes are marked automatically on natural end
+- Progress is saved every second. Natural completion checks off each item, including
+  the last one. Pausing or skipping ahead keeps the item available to resume.
+- Tap a podcast title or **Play** to resume. **Episodes** opens the same list
+  from the library or Now Playing. On the current show's list, **Player** brings
+  you back to Now Playing without changing playback or losing your place.
+- Tap the checkmark in the podcast list or Now Playing to mark a podcast finished
+  manually, for example when you skip the credits. Confirm to hide it and remove
+  it from the queue.
+- Long-press an episode title and choose **Mark this and older as listened** to
+  include that row and every episode below it in the same show. Check the date
+  and count before confirming. **Undo** briefly restores the batch to the list
+  with its saved positions. It does not rewind playback.
+- Audiobooks and albums keep completed items visible. Tap a completed chapter or
+  track to replay it. To clear the whole collection's progress and play from zero,
+  choose **Restart book** or **Restart album** in its ⋮ menu. Tapping the first
+  item of a fully completed collection also starts a fresh run.
 - One-tap collection resume: tapping an audiobook or music album plays its bookmarked
   chapter/track from the saved position, even after an app restart or listening to
   another collection. The list icon opens individual chapters/tracks; its Resume row
   uses the same bookmark. Podcast shows resume their partially played episode, then
   advance to the newest; with no partial episode they start at the newest unfinished
   episode. Finished podcast episodes are hidden from episode lists, automatic playback
-  queues, and media search. The list icon retains manual episode selection. Music also
+  queues, and media search. Music also
   saves the active queue so
   **Resume last music** restores the same shuffled run after an app restart
 - Local-music-only library: **Shuffle all music** clears music-collection bookmarks

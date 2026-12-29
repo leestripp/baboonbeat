@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.baboonbeat.app.BaboonApp
 import android.net.Uri
 import com.baboonbeat.app.data.Episode
+import com.baboonbeat.app.data.PodcastProgress
 import com.baboonbeat.app.data.FeedRepository
 import com.baboonbeat.app.data.KIND_AUDIOBOOK
 import com.baboonbeat.app.data.KIND_MUSIC
@@ -21,6 +22,8 @@ import com.baboonbeat.app.data.dedupeByFeed
 import com.baboonbeat.app.player.PlayerHolder
 import com.baboonbeat.app.player.QueueEntry
 import com.baboonbeat.app.data.normalizeFeedUrl
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
@@ -47,17 +50,46 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     fun scanLocalMedia(kind: String, onDone: (Int) -> Unit = {}) {
         viewModelScope.launch {
             val (sub, label) = if (kind == KIND_MUSIC) "music" to "Track" else "audiobooks" to "Chapter"
-            val appPrivate = LocalAudiobooks.scanAppDir(getApplication(), repo.db, sub, kind, label)
-            val publicMusic = LocalAudiobooks.scanPublicMusicDir(getApplication(), repo.db, kind, label)
-            onDone(appPrivate + publicMusic)
+            val count = withContext(Dispatchers.IO) {
+                LocalAudiobooks.scanAppDir(getApplication(), repo.db, sub, kind, label) +
+                    LocalAudiobooks.scanPublicMusicDir(getApplication(), repo.db, kind, label)
+            }
+            onDone(count)
         }
     }
 
     fun scanLocalAudiobooks(onDone: (Int) -> Unit = {}) = scanLocalMedia(KIND_AUDIOBOOK, onDone)
 
     /** On-device import: SAF folder picker result. */
-    fun importAudiobookTree(treeUri: Uri, onDone: (Int) -> Unit = {}) {
-        viewModelScope.launch { onDone(LocalAudiobooks.importTree(getApplication(), repo.db, treeUri)) }
+    fun importTree(treeUri: Uri, kind: String, onDone: (Int) -> Unit) {
+        viewModelScope.launch {
+            val count = withContext(Dispatchers.IO) {
+                try {
+                    LocalAudiobooks.importTree(getApplication(), repo.db, treeUri, kind)
+                } catch (_: SecurityException) {
+                    0
+                }
+            }
+            onDone(count)
+        }
+    }
+
+    fun select(show: Show, episodeId: String, onPlay: () -> Unit) {
+        viewModelScope.launch {
+            if (PlayerHolder.select(getApplication(), show, episodeId)) onPlay()
+        }
+    }
+
+    fun finishPodcasts(showId: String, ids: Set<String>, onDone: (List<PodcastProgress>) -> Unit) {
+        viewModelScope.launch {
+            onDone(PlayerHolder.finishPodcasts(showId, ids))
+        }
+    }
+
+    fun restart(show: Show, onPlay: () -> Unit) {
+        viewModelScope.launch {
+            if (PlayerHolder.restart(getApplication(), show)) onPlay()
+        }
     }
 
     fun seedAndRefresh() {

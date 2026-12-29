@@ -4,9 +4,14 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -18,15 +23,18 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Headphones
-import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -79,9 +87,16 @@ fun LibraryScreen(
             scanning = true; vm.scanLocalMedia(kind) { scanning = false }
         }
     }
+    val context = androidx.compose.ui.platform.LocalContext.current
     val folderPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
-    ) { uri -> if (uri != null) vm.importAudiobookTree(uri) }
+    ) { uri ->
+        if (uri != null) vm.importTree(uri, kind) { count ->
+            if (count == 0) android.widget.Toast.makeText(
+                context, "No readable MP3 files found.", android.widget.Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -153,25 +168,28 @@ fun LibraryScreen(
                         }
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                 ) {
-                    ShowCover(show, Modifier.size(56.dp).clip(MaterialTheme.shapes.medium))
+                    val alignment = if (kind == KIND_PODCAST) Alignment.Top else Alignment.CenterVertically
+                    ShowCover(show, Modifier.size(56.dp).align(alignment).clip(MaterialTheme.shapes.medium))
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                        Text(show.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(show.title, style = MaterialTheme.typography.titleMedium, maxLines = if (kind == KIND_PODCAST) 2 else 1, overflow = TextOverflow.Ellipsis)
                         Text(
                             show.author ?: "",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
+                        if (onResumeShow != null && kind == KIND_PODCAST) {
+                            PodcastActions(
+                                onPlay = { onResumeShow(show.feedUrl) },
+                                onEpisodes = { onOpenShow(show.feedUrl) },
+                            )
+                        }
                     }
-                    if (onResumeShow != null) {
+                    if (onResumeShow != null && kind != KIND_PODCAST) {
                         IconButton(onClick = { onOpenShow(show.feedUrl) }) {
                             Icon(
-                                Icons.Filled.List,
-                                contentDescription = when (kind) {
-                                    KIND_AUDIOBOOK -> "View chapters"
-                                    KIND_MUSIC -> "View tracks"
-                                    else -> "View episodes"
-                                },
+                                Icons.AutoMirrored.Filled.List,
+                                contentDescription = if (kind == KIND_AUDIOBOOK) "View chapters" else "View tracks",
                             )
                         }
                     }
@@ -185,6 +203,33 @@ fun LibraryScreen(
         onDismiss = { showAdd = false },
         onAdd = { url -> vm.addFeed(url, kind) { showAdd = false } },
     )
+}
+
+@Composable
+private fun PodcastActions(onPlay: () -> Unit, onEpisodes: () -> Unit) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+    ) {
+        Button(
+            onClick = onPlay,
+            contentPadding = PaddingValues(horizontal = 12.dp),
+            modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+        ) {
+            Icon(Icons.Filled.PlayArrow, null, Modifier.size(20.dp))
+            Spacer(Modifier.width(4.dp))
+            Text("Play")
+        }
+        OutlinedButton(
+            onClick = onEpisodes,
+            contentPadding = PaddingValues(horizontal = 8.dp),
+            modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+        ) {
+            Icon(Icons.AutoMirrored.Filled.List, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Episodes")
+        }
+    }
 }
 
 @Composable

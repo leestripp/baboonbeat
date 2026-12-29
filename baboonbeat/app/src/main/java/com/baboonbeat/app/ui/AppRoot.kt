@@ -1,6 +1,8 @@
 package com.baboonbeat.app.ui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Book
@@ -9,11 +11,13 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -33,14 +37,39 @@ private val tabs = listOf(
 )
 
 @Composable
+internal fun PlayerNavigationButton(label: String, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onClick,
+        contentPadding = PaddingValues(horizontal = 12.dp),
+        modifier = Modifier.heightIn(min = 44.dp),
+    ) { Text(label) }
+}
+
+@Composable
 fun AppRoot(vm: LibraryViewModel) {
     val nav = rememberNavController()
     val playerState by PlayerHolder.state.collectWithLifecycle()
     val backStackEntry by nav.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+    // Reuse the screen immediately behind this one. Switching between Episodes
+    // and Player should never grow the back stack or issue a playback command.
+    val openPlayer: () -> Unit = {
+        if (nav.previousBackStackEntry?.destination?.route == "player") {
+            nav.popBackStack()
+        } else {
+            nav.navigate("player") { launchSingleTop = true }
+        }
+    }
+    val openEpisodes: (String) -> Unit = { id ->
+        if (nav.previousBackStackEntry?.arguments?.getString("showId") == id) {
+            nav.popBackStack()
+        } else {
+            nav.navigate("show/${android.net.Uri.encode(id)}") { launchSingleTop = true }
+        }
+    }
     val resumeCollection: (String) -> Unit = { showId ->
         vm.resumeCollection(showId) { started ->
-            if (started) nav.navigate("player")
+            if (started) openPlayer()
             else nav.navigate("show/${android.net.Uri.encode(showId)}")
         }
     }
@@ -49,7 +78,7 @@ fun AppRoot(vm: LibraryViewModel) {
         bottomBar = {
             Column {
                 if (playerState.mediaId != null && currentRoute != "player") {
-                    MiniPlayer(playerState) { nav.navigate("player") }
+                    MiniPlayer(playerState, onOpen = openPlayer)
                 }
                 NavigationBar {
                     tabs.forEach { tab ->
@@ -109,9 +138,16 @@ fun AppRoot(vm: LibraryViewModel) {
             }
             composable("show/{showId}") { entry ->
                 val showId = entry.arguments?.getString("showId") ?: return@composable
-                EpisodeScreen(showId, vm, onBack = { nav.popBackStack() }, onPlay = { nav.navigate("player") })
+                EpisodeScreen(
+                    showId, vm,
+                    onBack = { nav.popBackStack() },
+                    onPlay = openPlayer,
+                    showPlayerButton = playerState.kind == KIND_PODCAST && playerState.showId == showId,
+                )
             }
-            composable("player") { NowPlayingScreen(onBack = { nav.popBackStack() }) }
+            composable("player") {
+                NowPlayingScreen(onBack = { nav.popBackStack() }, onEpisodes = openEpisodes)
+            }
         }
     }
 }
